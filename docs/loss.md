@@ -81,6 +81,22 @@ illegal logit. The implementation's finite stand-in for `-inf` keeps that
 exactness only because `exp(-1e9 - max)` underflows to exactly `0` in `f32`;
 that is a property worth a test, not an assumption.
 
+## What the batch mean is
+
+`L` above is one position's cross entropy. A batch of `N` positions reports
+their mean, which is the cross entropy of a different outcome: the pair
+`(n, c)`, with `n` uniform over the batch and `c` drawn from `p_n`. The joint
+cross entropy over `(n, c)` is that mean plus `log N`, so the mean is the number
+that compares across batch sizes, and the sum is not.
+
+The class set is not shared. A position's legal set `L_n` holds 1 to 66 moves
+(mean 31.2 over the 12 000 generated positions), and `p_n` is supported only on
+it. The mean is therefore uniform over positions, not over the class outcomes:
+weighting each position by `|L_n|` would count an open position with 42 legal
+moves about twice as heavily as a cramped one with 20. The mean also gives a
+full position's weight to the 30 positions whose only legal move makes their
+loss exactly `0`; the class-uniform sum gives them the smallest share of it.
+
 ## What `p` is not
 
 `p` is a distribution over the `k` ranked lines, not over every legal move. The
