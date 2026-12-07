@@ -1,0 +1,161 @@
+//! The policy network: a transformer encoder over the 64 squares.
+
+mod attention;
+mod config;
+mod dense;
+mod embed;
+mod encoder;
+mod head;
+
+pub use config::ModelConfig;
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use candle_core::{Device, Tensor, Var, safetensors};
+
+use embed::Embedding;
+use encoder::Encoder;
+use head::PolicyHead;
+
+/// Name of the configuration file inside a checkpoint directory.
+pub const CONFIG_FILE: &str = "model.toml";
+/// Name of the weights file inside a checkpoint directory.
+pub const WEIGHTS_FILE: &str = "model.safetensors";
+
+/// Planes in, one logit per [`crate::board::POLICY_SIZE`] move index out.
+#[derive(Debug)]
+pub struct PolicyNet {
+    config: ModelConfig,
+    embedding: Embedding,
+    encoder: Encoder,
+    head: PolicyHead,
+}
+
+impl PolicyNet {
+    /// Builds the network with fresh weights.
+    pub fn new(config: ModelConfig, device: &Device) -> Result<Self> {
+        config.validate()?;
+        Ok(Self {
+            embedding: Embedding::new(&config, device)?,
+            encoder: Encoder::new(&config, device)?,
+            head: PolicyHead::new(&config, device)?,
+            config,
+        })
+    }
+
+    /// The configuration the weights belong to.
+    pub fn config(&self) -> &ModelConfig {
+        &self.config
+    }
+
+    /// Maps planes `[batch, NUM_PLANES, 64]` to logits `[batch, POLICY_SIZE]`.
+    pub fn forward(&self, planes: &Tensor) -> Result<Tensor> {
+        let xs = self.embedding.forward(planes)?;
+        let xs = self.encoder.forward(&xs)?;
+        self.head.forward(&xs)
+    }
+
+    /// Every parameter, with the name it is stored under.
+    pub fn named_vars(&self) -> Vec<(String, Var)> {
+        let mut vars = Vec::new();
+        self.embedding.named_vars("embedding", &mut vars);
+        self.encoder.named_vars("encoder", &mut vars);
+        self.head.named_vars("head", &mut vars);
+        vars
+    }
+
+    /// Writes the configuration and the weights into `dir`.
+    pub fn save(&self, dir: &Path) -> Result<()> {
+        std::fs::create_dir_all(dir)
+            .with_context(|| format!("creating checkpoint directory `{}`", dir.display()))?;
+        self.config.save(&dir.join(CONFIG_FILE))?;
+        let tensors: HashMap<String, Tensor> = self
+            .named_vars()
+            .into_iter()
+            .map(|(name, var)| (name, var.as_tensor().clone()))
+            .collect();
+        safetensors::save(&tensors, dir.join(WEIGHTS_FILE))
+            .with_context(|| format!("writing weights to `{}`", dir.display()))
+    }
+
+    /// Reads a checkpoint written by [`PolicyNet::save`] onto `device`.
+    pub fn load(dir: &Path, device: &Device) -> Result<Self> {
+        let config = ModelConfig::load(&dir.join(CONFIG_FILE))?;
+        let path = dir.join(WEIGHTS_FILE);
+        let tensors = safetensors::load(&path, device)
+            .with_context(|| format!("reading weights from `{}`", path.display()))?;
+        let net = Self::new(config, device)?;
+        let mut named_vars = net.named_vars();
+        for (name, var) in named_vars.drain(..) {
+            let tensor = tensors.get(&name).with_context(|| {
+                format!("checkpoint `{}` has no parameter `{name}`", dir.display())
+            })?;
+            var.set(tensor)
+                .with_context(|| format!("parameter `{name}` does not match the model shape"))?;
+        }
+        Ok(net)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+
+    fn tiny() -> ModelConfig {
+        ModelConfig {
+            d_model: 16,
+            n_layers: 2,
+            n_heads: 4,
+            d_ff: 32,
+        }
+    }
+
+    #[test]
+    fn forward_produces_one_logit_per_move_index() {
+        let net = PolicyNet::new(tiny(), &Device::Cpu).unwrap();
+        let planes = Tensor::zeros(
+            (2, NUM_PLANES, BOARD_SQUARES),
+            candle_core::DType::F32,
+            &Device::Cpu,
+        )
+        .unwrap();
+        let logits = net.forward(&planes).unwrap();
+        assert_eq!(logits.dims(), &[2, crate::board::POLICY_SIZE]);
+    }
+
+    #[test]
+    fn weights_survive_a_save_and_load_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("chess-distill-ckpt-{}", std::process::id()));
+        let net = PolicyNet::new(tiny(), &Device::Cpu).unwrap();
+        net.save(&dir).unwrap();
+
+        let loaded = PolicyNet::load(&dir, &Device::Cpu).unwrap();
+        assert_eq!(loaded.config(), net.config());
+
+        let planes = Tensor::zeros(
+            (1, NUM_PLANES, BOARD_SQUARES),
+            candle_core::DType::F32,
+            &Device::Cpu,
+        )
+        .unwrap();
+        let before = net
+            .forward(&planes)
+            .unwrap()
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+        let after = loaded
+            .forward(&planes)
+            .unwrap()
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+        assert_eq!(before, after);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

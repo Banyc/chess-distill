@@ -1,0 +1,163 @@
+//! The distillation loss.
+//!
+//! The model produces one logit `z_i` per policy index. Over the legal indices
+//! `L` of a position it induces
+//!
+//! ```text
+//! q_i = exp(z_i) / sum_{j in L} exp(z_j)
+//! ```
+//!
+//! and the loss is the cross entropy against the teacher distribution `p`:
+//!
+//! ```text
+//! L(p, q) = - sum_{i in L} p_i log q_i
+//! ```
+//!
+//! Because `p` sums to 1, this equals `H(p) + KL(p || q)`: minimizing it
+//! matches the model's distribution to the teacher's, and the gradient with
+//! respect to the logits is `q_i - p_i`.
+//!
+//! Illegal indices are removed by adding a large negative constant before the
+//! softmax. `-1e9` rather than `-inf` because a row with no legal index (never
+//! written by the generator, but possible in a corrupt shard) then yields a
+//! finite loss instead of a NaN that poisons every weight on the next step.
+
+use candle_core::{D, DType, Result, Tensor};
+use candle_nn::ops::log_softmax;
+
+/// Logit penalty for an index that is not legal in the position.
+pub const ILLEGAL_LOGIT: f64 = -1e9;
+
+/// Adds the mask penalty to the logits: legal indices unchanged, illegal
+/// indices pushed far below any real logit.
+pub fn mask_logits(logits: &Tensor, mask: &Tensor) -> Result<Tensor> {
+    let penalty = mask.affine(-1.0, 1.0)?.affine(ILLEGAL_LOGIT, 0.0)?;
+    logits.broadcast_add(&penalty)
+}
+
+/// `log q_i` over the legal moves, `[batch, POLICY_SIZE]`.
+pub fn log_probabilities(logits: &Tensor, mask: &Tensor) -> Result<Tensor> {
+    log_softmax(&mask_logits(logits, mask)?, D::Minus1)
+}
+
+/// Mean cross entropy between the teacher target and the model, over the batch.
+pub fn distillation_loss(logits: &Tensor, mask: &Tensor, target: &Tensor) -> Result<Tensor> {
+    let log_probabilities = log_probabilities(logits, mask)?;
+    let per_position = log_probabilities
+        .broadcast_mul(&target.neg()?)?
+        .sum(D::Minus1)?;
+    per_position.mean_all()
+}
+
+/// Fraction of positions where the model's best legal move is the teacher's.
+pub fn top1_agreement(logits: &Tensor, mask: &Tensor, target: &Tensor) -> Result<f32> {
+    let predicted = mask_logits(logits, mask)?.argmax(D::Minus1)?;
+    let teacher = target.argmax(D::Minus1)?;
+    let agrees = predicted
+        .broadcast_eq(&teacher)?
+        .to_dtype(DType::F32)?
+        .mean_all()?
+        .to_scalar::<f32>()?;
+    Ok(agrees)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::POLICY_SIZE;
+    use candle_core::Device;
+
+    fn logits(values: &[f32], device: &Device) -> Tensor {
+        Tensor::from_vec(values.to_vec(), (1, POLICY_SIZE), device).unwrap()
+    }
+
+    fn mask(legal: &[usize], device: &Device) -> Tensor {
+        let mut values = vec![0f32; POLICY_SIZE];
+        for index in legal {
+            values[*index] = 1.0;
+        }
+        Tensor::from_vec(values, (1, POLICY_SIZE), device).unwrap()
+    }
+
+    fn target(probabilities: &[(usize, f32)], device: &Device) -> Tensor {
+        let mut values = vec![0f32; POLICY_SIZE];
+        for (index, probability) in probabilities {
+            values[*index] = *probability;
+        }
+        Tensor::from_vec(values, (1, POLICY_SIZE), device).unwrap()
+    }
+
+    #[test]
+    fn legal_indices_are_untouched_and_illegal_ones_are_buried() {
+        let device = Device::Cpu;
+        let mut values = vec![0f32; POLICY_SIZE];
+        values[3] = 2.0;
+        values[4] = 99.0;
+        let masked = mask_logits(&logits(&values, &device), &mask(&[3], &device))
+            .unwrap()
+            .to_vec2::<f32>()
+            .unwrap();
+        assert_eq!(masked[0][3], 2.0);
+        assert!(masked[0][4] < -1e8);
+    }
+
+    #[test]
+    fn matching_the_teacher_costs_less_than_contradicting_it() {
+        let device = Device::Cpu;
+        let legal = [2usize, 5];
+        let mask = mask(&legal, &device);
+        let teacher = target(&[(2, 0.75), (5, 0.25)], &device);
+
+        let mut agreeing = vec![0f32; POLICY_SIZE];
+        agreeing[2] = 1.0;
+        agreeing[5] = 0.0;
+        let mut contradicting = vec![0f32; POLICY_SIZE];
+        contradicting[2] = 0.0;
+        contradicting[5] = 1.0;
+
+        let a = distillation_loss(&logits(&agreeing, &device), &mask, &teacher)
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap();
+        let b = distillation_loss(&logits(&contradicting, &device), &mask, &teacher)
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap();
+        assert!(a < b);
+        // log-softmax of the two logits {1, 0} gives 0.7311 and 0.2689, so the
+        // cross entropy is 0.75·0.3133 + 0.25·1.3133 and its mirror image.
+        assert!((a - 0.563_261_7).abs() < 1e-5, "loss {a}");
+        assert!((b - 1.063_261_7).abs() < 1e-5, "loss {b}");
+    }
+
+    #[test]
+    fn a_uniform_teacher_over_legal_moves_costs_the_uniform_log() {
+        let device = Device::Cpu;
+        let legal = [1usize, 7, 9, 11];
+        let mask = mask(&legal, &device);
+        let teacher = target(&legal.map(|i| (i, 0.25)), &device);
+        let uniform = logits(&vec![0f32; POLICY_SIZE], &device);
+        let loss = distillation_loss(&uniform, &mask, &teacher)
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap();
+        assert!((loss - 4f32.ln()).abs() < 1e-5, "loss {loss}");
+    }
+
+    #[test]
+    fn top1_compares_legal_choices_only() {
+        let device = Device::Cpu;
+        let mut values = vec![0f32; POLICY_SIZE];
+        values[4] = 10.0; // illegal, the best raw logit
+        values[7] = 1.0;
+        let teacher = target(&[(7, 1.0)], &device);
+        assert_eq!(
+            top1_agreement(&logits(&values, &device), &mask(&[7], &device), &teacher).unwrap(),
+            1.0
+        );
+        assert_eq!(
+            top1_agreement(&logits(&values, &device), &mask(&[4, 7], &device), &teacher).unwrap(),
+            0.0
+        );
+    }
+}
