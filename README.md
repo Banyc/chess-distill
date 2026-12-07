@@ -30,8 +30,9 @@ cargo run --release -- play --checkpoint checkpoints/run/final
 ```
 
 `play` speaks UCI (`uci`, `isready`, `position`, `go`, `quit`), so any chess GUI
-or `cutechess-cli` can drive it. There is no search: `go` returns the highest
-legal logit immediately.
+or `cutechess-cli` can drive it. There is no search: `go` applies a decoding
+rule to the policy and answers at once, the highest legal logit by default and
+one draw from the policy softmax with `--temperature`.
 
 ## Layout
 

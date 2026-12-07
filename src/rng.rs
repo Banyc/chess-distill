@@ -34,6 +34,11 @@ impl Rng {
         assert!(bound > 0, "cannot sample from an empty range");
         (self.next_u64() % bound as u64) as usize
     }
+
+    /// A value in `[0, 1)` with 53 bits of resolution.
+    pub fn unit(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+    }
 }
 
 #[cfg(test)]
@@ -47,6 +52,19 @@ mod tests {
         for _ in 0..100 {
             assert_eq!(a.next_u64(), b.next_u64());
         }
+    }
+
+    #[test]
+    fn unit_stays_inside_the_half_open_interval() {
+        let mut rng = Rng::new(11);
+        let mut total = 0.0;
+        for _ in 0..10_000 {
+            let value = rng.unit();
+            assert!((0.0..1.0).contains(&value), "{value}");
+            total += value;
+        }
+        let mean = total / 10_000.0;
+        assert!((mean - 0.5).abs() < 0.02, "mean {mean}");
     }
 
     #[test]

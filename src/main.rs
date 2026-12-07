@@ -94,6 +94,10 @@ struct PlayArgs {
     /// `cpu`, `cuda` or `metal`.
     #[arg(long, default_value = "cpu")]
     device: String,
+    /// Decoding temperature: 0 plays the highest legal logit, above 0 draws
+    /// one move from the policy's softmax.
+    #[arg(long, default_value_t = 0.0)]
+    temperature: f64,
 }
 
 #[derive(Debug, clap::Args)]
@@ -129,7 +133,7 @@ fn main() -> Result<()> {
             let train_config = TrainConfig::load(&args.train_config)?;
             train::train(&args.data, &model_config, &train_config, &args.out)
         }
-        Command::Play(args) => play::run_uci(&args.checkpoint, &args.device),
+        Command::Play(args) => play::run_uci(&args.checkpoint, &args.device, args.temperature),
         Command::Plot(args) => {
             let mut histories = Vec::with_capacity(args.run.len());
             for dir in &args.run {
