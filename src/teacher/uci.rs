@@ -63,6 +63,9 @@ impl Stockfish {
     }
 
     /// Scores the best `multipv` moves of `fen` to `depth`, best first.
+    ///
+    /// A position with fewer than `multipv` legal moves returns one entry per
+    /// legal move: Stockfish ranks what exists.
     pub fn analyse(&mut self, fen: &str, depth: u8) -> Result<Vec<(MoveIndex, Score)>> {
         self.send(&format!("position fen {fen}"))?;
         self.send(&format!("go depth {depth}"))?;
@@ -84,14 +87,17 @@ impl Stockfish {
         let position = from_fen(fen)?;
         let legals = legal_moves(&position);
         let mut scored = Vec::with_capacity(self.multipv);
-        for (multipv, entry) in lines.into_iter().enumerate().skip(1) {
+        for (_, entry) in lines.into_iter().enumerate().skip(1) {
             let Some((score, pv_move)) = entry else {
-                bail!("stockfish reported no multipv {multipv} for `{fen}`");
+                continue;
             };
             let mv = lookup_uci(&legals, &pv_move).with_context(|| {
                 format!("stockfish returned illegal move `{pv_move}` in `{fen}`")
             })?;
             scored.push((crate::board::mv::index(mv), score));
+        }
+        if scored.is_empty() {
+            bail!("stockfish reported no scored move for `{fen}`");
         }
         Ok(scored)
     }
