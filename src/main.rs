@@ -98,10 +98,10 @@ struct PlayArgs {
 
 #[derive(Debug, clap::Args)]
 struct PlotArgs {
-    /// Run directory: the `--out` passed to `train`.
-    #[arg(long)]
-    run: PathBuf,
-    /// Output SVG; defaults to `<run>/loss.svg`.
+    /// Run directory: the `--out` passed to `train`. Repeat to compare runs.
+    #[arg(long, required = true)]
+    run: Vec<PathBuf>,
+    /// Output SVG; defaults to `<first run>/loss.svg`.
     #[arg(long)]
     out: Option<PathBuf>,
 }
@@ -131,19 +131,36 @@ fn main() -> Result<()> {
         }
         Command::Play(args) => play::run_uci(&args.checkpoint, &args.device),
         Command::Plot(args) => {
-            let points = metrics::read(&args.run)?;
-            let out = args.out.unwrap_or_else(|| args.run.join("loss.svg"));
-            let title = format!("training loss — {}", args.run.display());
-            std::fs::write(&out, plot::loss_svg(&points, &title))
+            let mut histories = Vec::with_capacity(args.run.len());
+            for dir in &args.run {
+                let points = metrics::read(dir)?;
+                let name = dir
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("run")
+                    .to_string();
+                eprintln!(
+                    "{name}: {} steps, loss {:.4} → {:.4}, best {:.4}",
+                    points.len(),
+                    points.first().map(|p| p.loss).unwrap_or(f32::NAN),
+                    points.last().map(|p| p.loss).unwrap_or(f32::NAN),
+                    points.iter().map(|p| p.loss).fold(f32::INFINITY, f32::min),
+                );
+                histories.push((name, points));
+            }
+            let series: Vec<plot::Series<'_>> = histories
+                .iter()
+                .map(|(name, points)| plot::Series { name, points })
+                .collect();
+            let out = args.out.unwrap_or_else(|| args.run[0].join("loss.svg"));
+            let title = if args.run.len() == 1 {
+                format!("training loss — {}", args.run[0].display())
+            } else {
+                "training loss".to_string()
+            };
+            std::fs::write(&out, plot::loss_svg(&series, &title))
                 .with_context(|| format!("writing `{}`", out.display()))?;
-            let first = points.first().map(|p| p.loss).unwrap_or(f32::NAN);
-            let last = points.last().map(|p| p.loss).unwrap_or(f32::NAN);
-            let best = points.iter().map(|p| p.loss).fold(f32::INFINITY, f32::min);
-            eprintln!(
-                "wrote {} ({} steps, loss {first:.4} → {last:.4}, best {best:.4})",
-                out.display(),
-                points.len()
-            );
+            eprintln!("wrote {}", out.display());
             Ok(())
         }
     }
