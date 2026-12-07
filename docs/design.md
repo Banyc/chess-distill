@@ -79,9 +79,10 @@ unscaled so depth adds capacity without amplifying the signal.
 The norm is RMSNorm: `x / sqrt(mean(x²) + ε)` scaled by a learned gain vector.
 It rescales each token to unit root-mean-square without subtracting the mean, so
 it holds one parameter per dimension instead of LayerNorm's gain and bias, and
-one reduction instead of two. The residual stream itself is never normalised 2014
-the path stays linear 2014 and the stack's output is normalised once, before the
-policy head.
+one reduction instead of two. The output's length is `sqrt(d)` rather than `1`,
+which keeps every channel inside `[-1, 1]` however wide the model grows. The
+residual stream itself is never normalised — the path stays linear — and the
+stack's output is normalised once, before the policy head.
 
 The head scores ordered square pairs with a scaled dot product, which makes the
 `from → to` score a function of both squares; the promotion term depends only on

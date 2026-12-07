@@ -42,6 +42,12 @@ impl Dense {
 /// `y = x / sqrt(mean(x²) + eps) * w`: the vector is rescaled to unit RMS and
 /// rotated by a learned gain. The mean is not subtracted, so one parameter
 /// vector replaces LayerNorm's weight and bias, and one reduction replaces two.
+///
+/// With `w = 1` the output is `sqrt(d) · x / |x|`: the length becomes `sqrt(d)`,
+/// not `1`, so each channel stays inside `[-1, 1]`, the range an `f32` carries
+/// best, however wide the model grows; no channel can exceed `sqrt(d) |w_i|`.
+/// The map is odd, `y(-x) = -y(x)`, because the mean square does not see the
+/// sign, and idempotent at `eps = 0`, because a vector of RMS 1 divides by 1.
 #[derive(Debug)]
 pub struct RmsNorm {
     weight: Var,
@@ -99,6 +105,34 @@ mod tests {
         let b = norm.forward(&scaled).unwrap().to_vec2::<f32>().unwrap();
         for (x, y) in a[0].iter().zip(&b[0]) {
             assert!((x - y).abs() < 1e-5, "{x} vs {y}");
+        }
+    }
+
+    #[test]
+    fn rms_norm_is_odd() {
+        let device = Device::Cpu;
+        let norm = RmsNorm::new(3, &device).unwrap();
+        let xs = Tensor::new(&[[1f32, -2., 0.5]], &device).unwrap();
+        let negated = xs.neg().unwrap();
+        let forward = norm.forward(&xs).unwrap().to_vec2::<f32>().unwrap();
+        let backward = norm.forward(&negated).unwrap().to_vec2::<f32>().unwrap();
+        for (x, y) in forward[0].iter().zip(&backward[0]) {
+            assert!((x + y).abs() < 1e-6, "{x} + {y} should cancel");
+        }
+    }
+
+    #[test]
+    fn rms_norm_is_idempotent_up_to_eps() {
+        let device = Device::Cpu;
+        let norm = RmsNorm::new(4, &device).unwrap();
+        let xs = Tensor::new(&[[3f32, -1., 2., 0.5]], &device).unwrap();
+        let once = norm.forward(&xs).unwrap();
+        let twice = norm.forward(&once).unwrap();
+        let once = once.to_vec2::<f32>().unwrap();
+        let twice = twice.to_vec2::<f32>().unwrap();
+        // eps = 1e-5 leaves the second pass dividing by sqrt(1 + eps).
+        for (x, y) in once[0].iter().zip(&twice[0]) {
+            assert!((x - y).abs() < 1e-4, "{x} vs {y}");
         }
     }
 
