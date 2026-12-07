@@ -15,7 +15,7 @@ use crate::data::Batcher;
 use crate::model::{ModelConfig, PolicyNet};
 use crate::parse_device;
 
-pub use loss::{distillation_loss, overlap, teacher_entropy, top1_agreement};
+pub use loss::{distillation_loss, overlap_and_top1, teacher_entropy};
 
 /// Everything a run needs besides the model shape and the data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,12 +91,11 @@ pub fn train(
         let lr = schedule::learning_rate(config, step);
         optimizer.set_learning_rate(lr);
 
-        let logits = net.forward(&batch.planes)?;
-        let loss = distillation_loss(&logits, &batch.mask, &batch.target)?;
+        let logits = net.forward_legal(&batch.planes, &batch.legal)?;
+        let loss = distillation_loss(&logits, &batch.target)?;
         let loss_value = loss.to_scalar::<f32>()?;
-        let top1 = top1_agreement(&logits, &batch.mask, &batch.target)?;
-        let entropy = teacher_entropy(&batch.target)?;
-        let overlap = overlap(&logits, &batch.mask, &batch.target)?;
+        let entropy = teacher_entropy(&batch.target);
+        let (overlap, top1) = overlap_and_top1(&logits, &batch.target)?;
         metrics.record(metrics::MetricPoint::new(
             step, loss_value, top1, lr, entropy, overlap,
         ))?;
@@ -126,12 +125,11 @@ pub fn train(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::POLICY_SIZE;
     use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
-    use candle_core::{DType, Device, Tensor};
+    use candle_core::{Device, Tensor};
 
     /// A model this small trains in milliseconds, but it exercises the whole
-    /// path: forward, masked log-softmax, backward, AdamW.
+    /// path: forward over legal moves, softmax, backward, AdamW.
     #[test]
     fn a_few_steps_reduce_the_loss() {
         let device = Device::Cpu;
@@ -153,17 +151,14 @@ mod tests {
         .unwrap();
 
         let planes = Tensor::randn(0f32, 1.0, (2, NUM_PLANES, BOARD_SQUARES), &device).unwrap();
-        let mask = Tensor::ones((2, POLICY_SIZE), DType::F32, &device).unwrap();
-        let mut target = vec![0f32; 2 * POLICY_SIZE];
-        target[3] = 1.0;
-        target[POLICY_SIZE + 11] = 1.0;
-        let target = Tensor::from_vec(target, (2, POLICY_SIZE), &device).unwrap();
+        let legal = vec![vec![3u16, 11], vec![5u16, 17]];
+        let target = vec![vec![1.0f32, 0.0], vec![0.0, 1.0]];
 
         let mut first = f32::NAN;
         let mut last = f32::NAN;
         for step in 0..12 {
-            let logits = net.forward(&planes).unwrap();
-            let loss = distillation_loss(&logits, &mask, &target).unwrap();
+            let logits = net.forward_legal(&planes, &legal).unwrap();
+            let loss = distillation_loss(&logits, &target).unwrap();
             let value = loss.to_scalar::<f32>().unwrap();
             if step == 0 {
                 first = value;

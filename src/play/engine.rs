@@ -109,10 +109,18 @@ fn parse_position(tokens: &[&str]) -> Result<Position> {
     Ok(position)
 }
 
-/// The network's logits over the policy indices of `position`.
-fn net_logits(net: &PolicyNet, position: &Position, device: &Device) -> Result<Vec<f32>> {
+/// The legal moves of a position and the network logit for each, in that order.
+type LegalRow = (Vec<(MoveIndex, shakmaty::Move)>, Vec<f32>);
+
+fn legal_logits(net: &PolicyNet, position: &Position, device: &Device) -> Result<LegalRow> {
+    let table = legal_table(position);
+    if table.is_empty() {
+        return Ok((table, Vec::new()));
+    }
+    let moves: Vec<MoveIndex> = table.iter().map(|(index, _)| *index).collect();
     let input = Tensor::from_vec(encode(position), (1, NUM_PLANES, BOARD_SQUARES), device)?;
-    Ok(net.forward(&input)?.flatten_all()?.to_vec1::<f32>()?)
+    let logits = net.forward_legal(&input, std::slice::from_ref(&moves))?;
+    Ok((table, logits.values.flatten_all()?.to_vec1::<f32>()?))
 }
 
 /// The move the engine plays: the decoding rule, applied to the policy.
@@ -123,42 +131,39 @@ fn choose_move(
     temperature: f64,
     rng: &mut Rng,
 ) -> Result<Option<shakmaty::Move>> {
-    let table = legal_table(position);
+    let (table, values) = legal_logits(net, position, device)?;
     if table.is_empty() {
         return Ok(None);
     }
-    let logits = net_logits(net, position, device)?;
     let mv = if temperature == 0.0 {
-        pick_argmax(&table, &logits)
+        pick_argmax(&table, &values)
     } else {
-        pick_sample(&table, &logits, temperature, rng)
+        pick_sample(&table, &values, temperature, rng)
     };
     Ok(Some(mv))
 }
 
 /// The legal move with the highest logit.
-fn pick_argmax(table: &[(MoveIndex, shakmaty::Move)], logits: &[f32]) -> shakmaty::Move {
+fn pick_argmax(table: &[(MoveIndex, shakmaty::Move)], values: &[f32]) -> shakmaty::Move {
     table
         .iter()
-        .max_by(|(a, _), (b, _)| logits[*a as usize].total_cmp(&logits[*b as usize]))
-        .map(|(_, mv)| *mv)
+        .zip(values)
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(entry, _)| entry.1)
         .expect("the table is non-empty")
 }
 
 /// One draw from `softmax(logit / temperature)` over the legal moves.
 fn pick_sample(
     table: &[(MoveIndex, shakmaty::Move)],
-    logits: &[f32],
+    values: &[f32],
     temperature: f64,
     rng: &mut Rng,
 ) -> shakmaty::Move {
-    let max = table
+    let max = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let weights: Vec<f64> = values
         .iter()
-        .map(|(index, _)| logits[*index as usize])
-        .fold(f32::NEG_INFINITY, f32::max);
-    let weights: Vec<f64> = table
-        .iter()
-        .map(|(index, _)| (f64::from(logits[*index as usize] - max) / temperature).exp())
+        .map(|value| (f64::from(value - max) / temperature).exp())
         .collect();
     let total: f64 = weights.iter().sum();
     let mut draw = rng.unit() * total;
@@ -213,9 +218,8 @@ mod tests {
         let device = Device::Cpu;
         let mut rng = Rng::new(7);
         for position in positions() {
-            let table = legal_table(&position);
-            let logits = net_logits(&net, &position, &device).unwrap();
-            let expected = move_index(pick_argmax(&table, &logits));
+            let (table, values) = legal_logits(&net, &position, &device).unwrap();
+            let expected = move_index(pick_argmax(&table, &values));
             let chosen = choose_move(&net, &position, &device, 0.0, &mut rng)
                 .unwrap()
                 .unwrap();
@@ -247,9 +251,8 @@ mod tests {
         let net = tiny_net();
         let device = Device::Cpu;
         let position = &positions()[0];
-        let table = legal_table(position);
-        let logits = net_logits(&net, position, &device).unwrap();
-        let best = move_index(pick_argmax(&table, &logits));
+        let (table, values) = legal_logits(&net, position, &device).unwrap();
+        let best = move_index(pick_argmax(&table, &values));
         let mut rng = Rng::new(3);
         let differs = (0..200).any(|_| {
             let chosen = choose_move(&net, position, &device, 5.0, &mut rng)

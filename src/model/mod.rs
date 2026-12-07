@@ -8,12 +8,15 @@ mod encoder;
 mod head;
 
 pub use config::ModelConfig;
+pub use head::LegalLogits;
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
 use candle_core::{Device, Tensor, Var, safetensors};
+
+use crate::board::MoveIndex;
 
 use embed::Embedding;
 use encoder::Encoder;
@@ -51,10 +54,23 @@ impl PolicyNet {
     }
 
     /// Maps planes `[batch, NUM_PLANES, 64]` to logits `[batch, POLICY_SIZE]`.
+    ///
+    /// Every index, legal or not. `forward_legal` is the path training and play
+    /// use; this one is the reference it is checked against.
     pub fn forward(&self, planes: &Tensor) -> Result<Tensor> {
         let xs = self.embedding.forward(planes)?;
         let xs = self.encoder.forward(&xs)?;
         self.head.forward(&xs)
+    }
+
+    /// Maps planes and one move list per position to the logits of exactly
+    /// those moves.
+    ///
+    /// The result holds `sum |L_n|` values, not `batch x POLICY_SIZE`.
+    pub fn forward_legal(&self, planes: &Tensor, legal: &[Vec<MoveIndex>]) -> Result<LegalLogits> {
+        let xs = self.embedding.forward(planes)?;
+        let xs = self.encoder.forward(&xs)?;
+        self.head.forward_legal(&xs, legal)
     }
 
     /// Every parameter, with the name it is stored under.
@@ -110,6 +126,63 @@ mod tests {
             n_layers: 2,
             n_heads: 4,
             d_ff: 32,
+        }
+    }
+
+    #[test]
+    fn the_legal_path_matches_the_dense_one() {
+        use crate::board::mv::legal_table;
+        use crate::board::position::from_fen;
+        use crate::encode::encode;
+        use crate::encode::planes::ENCODED_SIZE;
+
+        let net = PolicyNet::new(tiny(), &Device::Cpu).unwrap();
+        let positions: Vec<_> = [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "8/P7/8/8/8/8/8/K6k w - - 0 1",
+        ]
+        .into_iter()
+        .map(|fen| from_fen(fen).unwrap())
+        .collect();
+        let legal: Vec<Vec<MoveIndex>> = positions
+            .iter()
+            .map(|position| {
+                legal_table(position)
+                    .into_iter()
+                    .map(|(index, _)| index)
+                    .collect()
+            })
+            .collect();
+        let planes: Vec<f32> = positions.iter().flat_map(encode).collect();
+        assert_eq!(planes.len(), positions.len() * ENCODED_SIZE);
+        let planes = Tensor::from_vec(
+            planes,
+            (positions.len(), NUM_PLANES, BOARD_SQUARES),
+            &Device::Cpu,
+        )
+        .unwrap();
+
+        let dense = net.forward(&planes).unwrap().to_vec2::<f32>().unwrap();
+        let logits = net.forward_legal(&planes, &legal).unwrap();
+        assert_eq!(logits.positions(), positions.len());
+        let values = logits
+            .values
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+        assert_eq!(values.len(), legal.iter().map(Vec::len).sum::<usize>());
+
+        for (position, moves) in legal.iter().enumerate() {
+            for (slot, index) in moves.iter().enumerate() {
+                let expected = dense[position][*index as usize];
+                let actual = values[logits.offsets[position] + slot];
+                assert!(
+                    (actual - expected).abs() < 1e-5,
+                    "position {position} index {index}: {actual} vs {expected}"
+                );
+            }
         }
     }
 
