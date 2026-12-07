@@ -94,7 +94,7 @@ pub fn top1_agreement(logits: &Tensor, mask: &Tensor, target: &Tensor) -> Result
 mod tests {
     use super::*;
     use crate::board::POLICY_SIZE;
-    use candle_core::Device;
+    use candle_core::{Device, Var};
 
     fn logits(values: &[f32], device: &Device) -> Tensor {
         Tensor::from_vec(values.to_vec(), (1, POLICY_SIZE), device).unwrap()
@@ -207,6 +207,83 @@ mod tests {
         assert!(wrong < 1e-4, "overlap {wrong}");
         // The same model against the uniform teacher keeps one quarter.
         assert!(overlap(&contrary, &mask, &teacher).unwrap() > wrong);
+    }
+
+    #[test]
+    fn the_gradient_of_a_legal_logit_is_q_minus_p() {
+        let device = Device::Cpu;
+        let legal = [2usize, 5, 9];
+        let mask = mask(&legal, &device);
+        let teacher = target(&[(2, 0.5), (5, 0.3), (9, 0.2)], &device);
+        let target_values = teacher.flatten_all().unwrap().to_vec1::<f32>().unwrap();
+
+        let mut values = vec![0f32; POLICY_SIZE];
+        values[2] = 0.7;
+        values[5] = -0.2;
+        values[9] = 1.1;
+        values[4] = 3.0; // illegal, and the largest logit in the row
+
+        let row = Var::from_tensor(&logits(&values, &device)).unwrap();
+        let loss = distillation_loss(row.as_tensor(), &mask, &teacher).unwrap();
+        let gradient = loss
+            .backward()
+            .unwrap()
+            .get(&row)
+            .unwrap()
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+
+        // q over the legal set, computed here from the same logits.
+        let weights = [0.7f32.exp(), (-0.2f32).exp(), 1.1f32.exp()];
+        let total: f32 = weights.iter().sum();
+        let q = |index: usize| {
+            let position = legal.iter().position(|legal| *legal == index).unwrap();
+            weights[position] / total
+        };
+
+        for index in legal {
+            let expected = q(index) - target_values[index];
+            assert!(
+                (gradient[index] - expected).abs() < 1e-5,
+                "index {index}: {} vs q - p = {expected}",
+                gradient[index]
+            );
+
+            // A central difference on the same logit agrees with the formula.
+            let epsilon = 1e-3;
+            let loss_at = |delta: f32| {
+                let mut moved = values.clone();
+                moved[index] += delta;
+                distillation_loss(&logits(&moved, &device), &mask, &teacher)
+                    .unwrap()
+                    .to_scalar::<f32>()
+                    .unwrap()
+            };
+            let numeric = (loss_at(epsilon) - loss_at(-epsilon)) / (2.0 * epsilon);
+            assert!(
+                (numeric - expected).abs() < 1e-3,
+                "index {index}: numeric {numeric} vs q - p = {expected}"
+            );
+        }
+
+        // No legal mask entry, no mass and no target mass: nothing to move.
+        for index in [0usize, 4, 20_479] {
+            assert_eq!(gradient[index], 0.0, "illegal index {index} took a step");
+        }
+    }
+
+    #[test]
+    fn an_all_illegal_row_keeps_the_loss_finite() {
+        let device = Device::Cpu;
+        let mask = Tensor::zeros((1, POLICY_SIZE), DType::F32, &device).unwrap();
+        let teacher = Tensor::zeros((1, POLICY_SIZE), DType::F32, &device).unwrap();
+        let loss = distillation_loss(&logits(&vec![0f32; POLICY_SIZE], &device), &mask, &teacher)
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap();
+        assert!(loss.is_finite(), "loss {loss}");
     }
 
     #[test]

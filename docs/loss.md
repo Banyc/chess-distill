@@ -56,17 +56,30 @@ so minimizing `L` minimizes `KL(p ‖ q)`: the model is pushed to reproduce the
 teacher's distribution, not merely to agree with its first move. `p` enters the
 gradient only as a weight.
 
-Differentiating with respect to a legal logit gives
+The derivative is read through `log q`, the only place the weights appear:
+
+- `∂L/∂log q_k = -p_k`, directly from the sum;
+- `log q_k = z_k - logsumexp_{j in L} z_j`, so `∂log q_k/∂z_j` is `1` when
+  `k = j` and `-q_j` otherwise;
+- hence `∂L/∂z_j = -p_j + q_j sum_{k in L} p_k = q_j - p_j`, because `p` sums
+  to 1 over `L`.
+
+So a legal logit's step is
 
 \[
-\frac{\partial \mathcal{L}}{\partial z_k} = q_k - p_k :
+\frac{\partial \mathcal{L}}{\partial z_j} = q_j - p_j :
 \]
 
 the model's own mass on a move minus the teacher's. A move the teacher rates
-above the model's current belief is raised, one it rates below is lowered, and
-the size of the step is the disagreement. Moves outside the `k` ranked lines
-have `p = 0`, so they are pushed down in proportion to the mass the model spends
-on them.
+above the model's belief is raised, one it rates below is lowered, and the step
+is the disagreement. A move outside the `k` ranked lines has `p = 0` and is
+pushed down by whatever mass the model already spends on it.
+
+An index outside `L` has `p = 0` and `q = 0`, so it takes no step at all: the
+mask is exact on the gradient, and legality is never nudged by moving an
+illegal logit. The implementation's finite stand-in for `-inf` keeps that
+exactness only because `exp(-1e9 - max)` underflows to exactly `0` in `f32`;
+that is a property worth a test, not an assumption.
 
 ## What `p` is not
 
