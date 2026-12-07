@@ -72,6 +72,10 @@ pub fn loss_svg(series: &[Series<'_>], title: &str) -> String {
     for point in series.iter().flat_map(|s| s.points.iter()) {
         loss_lo = loss_lo.min(point.loss as f64);
         loss_hi = loss_hi.max(point.loss as f64);
+        if point.entropy.is_finite() {
+            loss_lo = loss_lo.min(point.kl as f64);
+            loss_hi = loss_hi.max(point.kl as f64);
+        }
     }
     let pad = ((loss_hi - loss_lo) * 0.06).max(1e-3);
     let (loss_lo, loss_hi) = (loss_lo - pad, loss_hi + pad);
@@ -91,6 +95,7 @@ pub fn loss_svg(series: &[Series<'_>], title: &str) -> String {
 .title{{fill:#111;font-family:sans-serif;font-size:17px;font-weight:600}}
 .raw{{fill:none;stroke:#a8c7fa;stroke-width:1}}
 .mean{{fill:none;stroke-width:2}}
+.kl{{fill:none;stroke-width:1.2;stroke-dasharray:5 3}}
 </style>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <text class="title" x="{cx}" y="28" text-anchor="middle">{title}</text>
@@ -134,6 +139,7 @@ pub fn loss_svg(series: &[Series<'_>], title: &str) -> String {
     }
 
     let show_raw = series.len() == 1;
+    let mut any_kl = false;
     for (index, series) in series.iter().enumerate() {
         let color = COLORS[index];
         let losses: Vec<f64> = series.points.iter().map(|p| p.loss as f64).collect();
@@ -161,6 +167,23 @@ pub fn loss_svg(series: &[Series<'_>], title: &str) -> String {
             "<polyline class=\"mean\" stroke=\"{color}\" points=\"{smoothed}\"/>"
         );
 
+        // A run recorded before the decomposition has no entropy column; it
+        // gets no KL curve rather than a curve of NaNs.
+        if series.points.iter().all(|point| point.entropy.is_finite()) {
+            let kls: Vec<f64> = series.points.iter().map(|point| point.kl as f64).collect();
+            let mut dashed = String::new();
+            for (position, point) in sampled.iter().enumerate() {
+                let prefix = if position == 0 { "" } else { " " };
+                let x = px(series.points[*point].step as f64);
+                let _ = write!(dashed, "{prefix}{x:.1},{:.1}", py(kls[*point]));
+            }
+            let _ = writeln!(
+                svg,
+                "<polyline class=\"kl\" stroke=\"{color}\" points=\"{dashed}\"/>"
+            );
+            any_kl = true;
+        }
+
         let row = index as f64;
         let legend_y = y0 + 16.0 + row * 18.0;
         let _ = write!(
@@ -174,6 +197,21 @@ pub fn loss_svg(series: &[Series<'_>], title: &str) -> String {
             legend_text = x1 - 200.0,
             legend_text_y = legend_y + 4.0,
             name = escape(series.name),
+        );
+    }
+
+    if any_kl {
+        let legend_y = y0 + 16.0 + series.len() as f64 * 18.0;
+        let _ = write!(
+            svg,
+            r##"<line x1="{swatch_x}" y1="{legend_y}" x2="{swatch_end}" y2="{legend_y}" stroke="#4a4a4a" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text class="tick" x="{legend_text}" y="{legend_text_y}">kl, dashed</text>
+"##,
+            swatch_x = x1 - 226.0,
+            swatch_end = x1 - 208.0,
+            legend_y = legend_y,
+            legend_text = x1 - 200.0,
+            legend_text_y = legend_y + 4.0,
         );
     }
 
@@ -226,7 +264,17 @@ mod tests {
                 loss: 8.0 / step as f32,
                 top1: 0.0,
                 lr: 1e-3,
+                entropy: f32::NAN,
+                kl: f32::NAN,
+                overlap: f32::NAN,
             })
+            .collect()
+    }
+
+    /// The same history with the decomposition filled in.
+    fn decomposed(count: usize) -> Vec<MetricPoint> {
+        (1..=count)
+            .map(|step| MetricPoint::new(step, 8.0 / step as f32, 0.0, 1e-3, 0.5, 0.3))
             .collect()
     }
 
@@ -319,6 +367,46 @@ mod tests {
         let raw = coordinates(&svg, "raw");
         assert!(raw.len() / 2 <= MAX_POINTS + 1, "{} points", raw.len() / 2);
         assert!(raw.len() / 2 > 1_000);
+    }
+
+    #[test]
+    fn a_decomposed_run_draws_its_kl_beside_the_loss() {
+        let points = decomposed(10);
+        let svg = loss_svg(
+            &[Series {
+                name: "run",
+                points: &points,
+            }],
+            "training loss",
+        );
+        assert_eq!(svg.matches("<polyline").count(), 3);
+        assert!(svg.contains("class=\"kl\""));
+        assert!(svg.contains(">kl, dashed<"));
+        let kl = coordinates(&svg, "kl");
+        assert_eq!(kl.len(), 20);
+        // KL = loss - 0.5, so it sits below every loss sample.
+        let raw = coordinates(&svg, "raw");
+        assert!(
+            kl.iter()
+                .skip(1)
+                .step_by(2)
+                .zip(raw.iter().skip(1).step_by(2))
+                .all(|(k, l)| k > l)
+        );
+    }
+
+    #[test]
+    fn a_run_without_the_decomposition_has_no_kl_curve() {
+        let points = points(10);
+        let svg = loss_svg(
+            &[Series {
+                name: "run",
+                points: &points,
+            }],
+            "training loss",
+        );
+        assert!(!svg.contains("class=\"kl\""));
+        assert!(!svg.contains(">kl, dashed<"));
     }
 
     #[test]

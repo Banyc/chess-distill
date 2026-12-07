@@ -15,7 +15,7 @@ use crate::data::Batcher;
 use crate::model::{ModelConfig, PolicyNet};
 use crate::parse_device;
 
-pub use loss::{distillation_loss, top1_agreement};
+pub use loss::{distillation_loss, overlap, teacher_entropy, top1_agreement};
 
 /// Everything a run needs besides the model shape and the data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -95,19 +95,19 @@ pub fn train(
         let loss = distillation_loss(&logits, &batch.mask, &batch.target)?;
         let loss_value = loss.to_scalar::<f32>()?;
         let top1 = top1_agreement(&logits, &batch.mask, &batch.target)?;
-        metrics.record(metrics::MetricPoint {
-            step,
-            loss: loss_value,
-            top1,
-            lr,
-        })?;
+        let entropy = teacher_entropy(&batch.target)?;
+        let overlap = overlap(&logits, &batch.mask, &batch.target)?;
+        metrics.record(metrics::MetricPoint::new(
+            step, loss_value, top1, lr, entropy, overlap,
+        ))?;
         let grads = loss.backward()?;
         optimizer.step(&grads)?;
 
         if step % config.log_every == 0 || step == 1 {
             eprintln!(
-                "step {step}/{} loss {loss_value:.4} top1 {top1:.3} lr {lr:.2e} skipped {}",
+                "step {step}/{} loss {loss_value:.4} kl {:.4} top1 {top1:.3} lr {lr:.2e} skipped {}",
                 config.steps,
+                loss_value - entropy,
                 batcher.skipped()
             );
         }

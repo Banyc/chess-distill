@@ -23,7 +23,7 @@
 //! finite loss instead of a NaN that poisons every weight on the next step.
 
 use candle_core::{D, DType, Result, Tensor};
-use candle_nn::ops::log_softmax;
+use candle_nn::ops::{log_softmax, softmax};
 
 /// Logit penalty for an index that is not legal in the position.
 pub const ILLEGAL_LOGIT: f64 = -1e9;
@@ -47,6 +47,35 @@ pub fn distillation_loss(logits: &Tensor, mask: &Tensor, target: &Tensor) -> Res
         .broadcast_mul(&target.neg()?)?
         .sum(D::Minus1)?;
     per_position.mean_all()
+}
+
+/// Mean teacher entropy `H(p)` over the batch, in nats.
+///
+/// The zero entries of the dense target must contribute exactly zero, and
+/// `0 * log 0` is `NaN`, so the log is taken of `p + 1e-30`: that term is then
+/// `0 * -69.08 = 0`, and a non-zero `p` moves by far less than its own precision.
+pub fn teacher_entropy(target: &Tensor) -> Result<f32> {
+    let batch = target.dims()[0] as f64;
+    let terms = target.broadcast_mul(&target.affine(1.0, 1e-30)?.log()?)?;
+    terms
+        .sum_all()?
+        .affine(-1.0 / batch, 0.0)?
+        .to_scalar::<f32>()
+}
+
+/// Mean `sum_c p_c q_c` over the batch: the probability that a move drawn from
+/// the teacher and a move drawn from the model are the same move.
+///
+/// It reads both distributions, so it moves on every step, unlike the argmax
+/// agreement, which is a step function of the logits.
+pub fn overlap(logits: &Tensor, mask: &Tensor, target: &Tensor) -> Result<f32> {
+    let batch = target.dims()[0] as f64;
+    let model = softmax(&mask_logits(logits, mask)?, D::Minus1)?;
+    target
+        .broadcast_mul(&model)?
+        .sum_all()?
+        .affine(1.0 / batch, 0.0)?
+        .to_scalar::<f32>()
 }
 
 /// Fraction of positions where the model's best legal move is the teacher's.
@@ -142,6 +171,42 @@ mod tests {
             .to_scalar::<f32>()
             .unwrap();
         assert!((loss - 4f32.ln()).abs() < 1e-5, "loss {loss}");
+    }
+
+    #[test]
+    fn teacher_entropy_is_log_four_for_a_uniform_teacher() {
+        let device = Device::Cpu;
+        let legal = [1usize, 7, 9, 11];
+        let teacher = target(&legal.map(|i| (i, 0.25)), &device);
+        let entropy = teacher_entropy(&teacher).unwrap();
+        assert!((entropy - 4f32.ln()).abs() < 1e-5, "entropy {entropy}");
+    }
+
+    #[test]
+    fn teacher_entropy_of_a_point_mass_is_zero() {
+        let device = Device::Cpu;
+        let teacher = target(&[(7, 1.0)], &device);
+        assert_eq!(teacher_entropy(&teacher).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn overlap_is_the_collision_probability() {
+        let device = Device::Cpu;
+        let legal = [1usize, 7, 9, 11];
+        let mask = mask(&legal, &device);
+        let teacher = target(&legal.map(|i| (i, 0.25)), &device);
+        let uniform = logits(&vec![0f32; POLICY_SIZE], &device);
+        let same = overlap(&uniform, &mask, &teacher).unwrap();
+        assert!((same - 0.25).abs() < 1e-5, "overlap {same}");
+
+        // All the model mass on a move the teacher does not play: no overlap.
+        let mut contrary = vec![0f32; POLICY_SIZE];
+        contrary[9] = 20.0;
+        let contrary = logits(&contrary, &device);
+        let wrong = overlap(&contrary, &mask, &target(&[(1, 1.0)], &device)).unwrap();
+        assert!(wrong < 1e-4, "overlap {wrong}");
+        // The same model against the uniform teacher keeps one quarter.
+        assert!(overlap(&contrary, &mask, &teacher).unwrap() > wrong);
     }
 
     #[test]
