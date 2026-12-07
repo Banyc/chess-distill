@@ -168,14 +168,16 @@ pub fn loss_svg(series: &[Series<'_>], title: &str) -> String {
         );
 
         // A run recorded before the decomposition has no entropy column; it
-        // gets no KL curve rather than a curve of NaNs.
+        // gets no KL curve rather than a curve of NaNs. The KL is drawn as its
+        // running mean for the same reason the loss is: one batch is noise.
         if series.points.iter().all(|point| point.entropy.is_finite()) {
             let kls: Vec<f64> = series.points.iter().map(|point| point.kl as f64).collect();
+            let kl_mean = exponential_mean(&kls, SMOOTH_WINDOW);
             let mut dashed = String::new();
             for (position, point) in sampled.iter().enumerate() {
                 let prefix = if position == 0 { "" } else { " " };
                 let x = px(series.points[*point].step as f64);
-                let _ = write!(dashed, "{prefix}{x:.1},{:.1}", py(kls[*point]));
+                let _ = write!(dashed, "{prefix}{x:.1},{:.1}", py(kl_mean[*point]));
             }
             let _ = writeln!(
                 svg,
@@ -383,16 +385,19 @@ mod tests {
         assert_eq!(svg.matches("<polyline").count(), 3);
         assert!(svg.contains("class=\"kl\""));
         assert!(svg.contains(">kl, dashed<"));
+
+        // Both curves are running means, so they keep their order: the KL is
+        // the loss minus the 0.5 floor here, and so sits below it everywhere.
+        let mean = coordinates(&svg, "mean");
         let kl = coordinates(&svg, "kl");
-        assert_eq!(kl.len(), 20);
-        // KL = loss - 0.5, so it sits below every loss sample.
-        let raw = coordinates(&svg, "raw");
+        assert_eq!(kl.len(), mean.len());
         assert!(
             kl.iter()
                 .skip(1)
                 .step_by(2)
-                .zip(raw.iter().skip(1).step_by(2))
-                .all(|(k, l)| k > l)
+                .zip(mean.iter().skip(1).step_by(2))
+                .all(|(k, l)| k > l),
+            "the KL should sit below the loss"
         );
     }
 
