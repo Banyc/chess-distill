@@ -18,7 +18,9 @@ use anyhow::{Context, Result, bail};
 pub const FILE: &str = "metrics.csv";
 
 /// Columns written, in order.
-pub const COLUMNS: [&str; 7] = ["step", "loss", "top1", "lr", "entropy", "kl", "overlap"];
+pub const COLUMNS: [&str; 8] = [
+    "step", "loss", "top1", "lr", "entropy", "kl", "overlap", "value",
+];
 
 /// One row of the history.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -38,11 +40,21 @@ pub struct MetricPoint {
     /// `sum_c p_c q_c`: the probability that a move drawn from the teacher and
     /// a move drawn from the model are the same move.
     pub overlap: f32,
+    /// Mean squared error of the value head against the teacher value.
+    pub value: f32,
 }
 
 impl MetricPoint {
     /// A row whose KL is read off the two numbers it already has.
-    pub fn new(step: usize, loss: f32, top1: f32, lr: f64, entropy: f32, overlap: f32) -> Self {
+    pub fn new(
+        step: usize,
+        loss: f32,
+        top1: f32,
+        lr: f64,
+        entropy: f32,
+        overlap: f32,
+        value: f32,
+    ) -> Self {
         Self {
             step,
             loss,
@@ -51,6 +63,7 @@ impl MetricPoint {
             entropy,
             kl: loss - entropy,
             overlap,
+            value,
         }
     }
 }
@@ -85,7 +98,7 @@ impl MetricsWriter {
     pub fn record(&mut self, point: MetricPoint) -> Result<()> {
         writeln!(
             self.out,
-            "{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{}",
             point.step,
             number(point.loss),
             number(point.top1),
@@ -93,6 +106,7 @@ impl MetricsWriter {
             number(point.entropy),
             number(point.kl),
             number(point.overlap),
+            number(point.value),
         )
         .with_context(|| format!("appending to `{}`", self.path.display()))?;
         self.out.flush()?;
@@ -150,6 +164,7 @@ struct Columns {
     entropy: Option<usize>,
     kl: Option<usize>,
     overlap: Option<usize>,
+    value: Option<usize>,
 }
 
 impl Columns {
@@ -168,6 +183,7 @@ impl Columns {
             entropy: find("entropy"),
             kl: find("kl"),
             overlap: find("overlap"),
+            value: find("value"),
         })
     }
 
@@ -218,6 +234,7 @@ impl Columns {
             entropy: number_of(optional(self.entropy), "entropy")? as f32,
             kl: number_of(optional(self.kl), "kl")? as f32,
             overlap: number_of(optional(self.overlap), "overlap")? as f32,
+            value: number_of(optional(self.value), "value")? as f32,
         })
     }
 }
@@ -257,8 +274,8 @@ mod tests {
         let dir = run_dir("roundtrip");
         let mut writer = MetricsWriter::create(&dir).unwrap();
         let expected = [
-            MetricPoint::new(1, 3.5, 0.0, 1e-6, 1.0, 0.25),
-            MetricPoint::new(2, 2.0, 0.5, 2e-6, 0.75, 0.5),
+            MetricPoint::new(1, 3.5, 0.0, 1e-6, 1.0, 0.25, 0.5),
+            MetricPoint::new(2, 2.0, 0.5, 2e-6, 0.75, 0.5, 0.25),
         ];
         for point in expected {
             writer.record(point).unwrap();
@@ -270,6 +287,7 @@ mod tests {
         // KL is the loss minus the floor, both means over the same batch.
         assert!((read_back[0].kl - 2.5).abs() < 1e-6);
         assert!((read_back[1].kl - 1.25).abs() < 1e-6);
+        assert_eq!(read_back[0].value, 0.5);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -309,7 +327,7 @@ mod tests {
         let dir = run_dir("partial");
         let mut writer = MetricsWriter::create(&dir).unwrap();
         writer
-            .record(MetricPoint::new(1, 4.0, 0.5, 1e-3, 0.9, 0.3))
+            .record(MetricPoint::new(1, 4.0, 0.5, 1e-3, 0.9, 0.3, 0.2))
             .unwrap();
         let path = dir.join(FILE);
         let mut text = std::fs::read_to_string(&path).unwrap();

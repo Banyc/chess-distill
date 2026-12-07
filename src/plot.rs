@@ -267,6 +267,7 @@ mod tests {
                 entropy: f32::NAN,
                 kl: f32::NAN,
                 overlap: f32::NAN,
+                value: f32::NAN,
             })
             .collect()
     }
@@ -274,7 +275,7 @@ mod tests {
     /// The same history with the decomposition filled in.
     fn decomposed(count: usize) -> Vec<MetricPoint> {
         (1..=count)
-            .map(|step| MetricPoint::new(step, 8.0 / step as f32, 0.0, 1e-3, 0.5, 0.3))
+            .map(|step| MetricPoint::new(step, 8.0 / step as f32, 0.0, 1e-3, 0.5, 0.3, 0.1))
             .collect()
     }
 

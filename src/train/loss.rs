@@ -88,6 +88,19 @@ pub fn overlap_and_top1(logits: &LegalLogits, targets: &[Vec<f32>]) -> Result<(f
     Ok((overlap, hits / targets.len() as f32))
 }
 
+/// Mean squared error between the value head and its targets.
+pub fn value_loss(predictions: &Tensor, targets: &[f32]) -> Result<Tensor> {
+    if predictions.elem_count() != targets.len() {
+        bail!(
+            "{} predictions for {} targets",
+            predictions.elem_count(),
+            targets.len()
+        );
+    }
+    let target = Tensor::from_vec(targets.to_vec(), (targets.len(),), predictions.device())?;
+    Ok(predictions.broadcast_sub(&target)?.sqr()?.mean_all()?)
+}
+
 fn target_row(slice: &Tensor, target: &[f32]) -> Result<Tensor> {
     Ok(Tensor::from_vec(
         target.to_vec(),
@@ -231,6 +244,22 @@ mod tests {
         let (overlap, top1) = overlap_and_top1(&logits, &[vec![1.0, 0.0, 0.0]]).unwrap();
         assert!((overlap - 0.090_03).abs() < 1e-4, "overlap {overlap}");
         assert_eq!(top1, 0.0);
+    }
+
+    #[test]
+    fn the_value_loss_is_a_mean_squared_error() {
+        let predictions = Tensor::from_vec(vec![1.0f32, -1.0], (2,), &device()).unwrap();
+        let loss = value_loss(&predictions, &[1.0, 1.0])
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap();
+        assert!((loss - 2.0).abs() < 1e-6, "loss {loss}");
+        let zero = value_loss(&predictions, &[1.0, -1.0])
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap();
+        assert!(zero.abs() < 1e-6, "loss {zero}");
+        assert!(value_loss(&predictions, &[1.0]).is_err());
     }
 
     #[test]

@@ -1,14 +1,15 @@
 # chess-distill
 
 A chess move policy in Rust, distilled from Stockfish. A transformer encoder
-reads the 64 squares of a position as tokens and emits one logit per move; the
-training objective is the cross entropy between the model's softmax over the
-legal moves and the distribution Stockfish's MultiPV search induces over its
-best lines.
+reads the 64 squares of a position as tokens and emits one logit per legal
+move and one value for the side to move; the training objective is the cross
+entropy between the model's softmax over the legal moves and the distribution
+Stockfish's MultiPV search induces over its best lines, plus the squared error
+of the value against the teacher's score.
 
 ```
 generate ──▶ data/shard-*.cdst ──▶ train ──▶ checkpoints/<run>/final ──▶ play (UCI)
-  Stockfish        positions +          masked cross entropy        argmax over
+  Stockfish        positions +          cross entropy + value MSE   argmax over
   MultiPV          teacher scores       + AdamW                     legal moves
 ```
 
@@ -57,9 +58,10 @@ src/
     embed.rs      planes → one token per square + position embedding
     attention.rs  multi-head self-attention over the 64 tokens
     encoder.rs    pre-norm encoder layers, residual stream
-    head.rs       square pairs → 5 planes → 20480 logits
+    head.rs       square pairs → one logit per legal move
+    value.rs      pooled tokens → one number in [-1, 1]
   train/
-    loss.rs       masked log-softmax, cross entropy, top-1 agreement
+    loss.rs       per-position softmax, cross entropy, entropy, overlap, value MSE
     schedule.rs   warm-up then cosine decay
     mod.rs        the step loop, AdamW, checkpointing
   play/
@@ -79,12 +81,12 @@ next to the weights, so a checkpoint always carries its own shape.
 ## Status
 
 Implemented: the whole path above — teacher labelling, shard I/O, the
-transformer, the masked cross-entropy loss, AdamW training with a warm-up and
+transformer, the cross-entropy loss over each position's legal moves, a value
+head trained against the teacher's score, AdamW training with a warm-up and
 cosine schedule, checkpoint save/load, and the UCI loop.
 
 Not implemented, and not needed to reproduce the idea:
 
-- a value head (the policy is trained alone);
 - a stronger position source than random play (self-play or a PGN corpus would
   only change what `generate` feeds to Stockfish);
 - search at inference time: `play` is a single forward pass;

@@ -6,6 +6,7 @@ mod dense;
 mod embed;
 mod encoder;
 mod head;
+mod value;
 
 pub use config::ModelConfig;
 pub use head::LegalLogits;
@@ -21,19 +22,30 @@ use crate::board::MoveIndex;
 use embed::Embedding;
 use encoder::Encoder;
 use head::PolicyHead;
+use value::ValueHead;
 
 /// Name of the configuration file inside a checkpoint directory.
 pub const CONFIG_FILE: &str = "model.toml";
 /// Name of the weights file inside a checkpoint directory.
 pub const WEIGHTS_FILE: &str = "model.safetensors";
 
-/// Planes in, one logit per [`crate::board::POLICY_SIZE`] move index out.
+/// Planes in, one logit per legal move out, and one value out.
 #[derive(Debug)]
 pub struct PolicyNet {
     config: ModelConfig,
     embedding: Embedding,
     encoder: Encoder,
     head: PolicyHead,
+    value: ValueHead,
+}
+
+/// Policy and value for one batch.
+#[derive(Debug)]
+pub struct Output {
+    /// One logit per legal move, per position.
+    pub policy: LegalLogits,
+    /// One number per position, in `[-1, 1]`.
+    pub value: Tensor,
 }
 
 impl PolicyNet {
@@ -44,6 +56,7 @@ impl PolicyNet {
             embedding: Embedding::new(&config, device)?,
             encoder: Encoder::new(&config, device)?,
             head: PolicyHead::new(&config, device)?,
+            value: ValueHead::new(&config, device)?,
             config,
         })
     }
@@ -58,8 +71,7 @@ impl PolicyNet {
     /// Every index, legal or not. `forward_legal` is the path training and play
     /// use; this one is the reference it is checked against.
     pub fn forward(&self, planes: &Tensor) -> Result<Tensor> {
-        let xs = self.embedding.forward(planes)?;
-        let xs = self.encoder.forward(&xs)?;
+        let xs = self.encode(planes)?;
         self.head.forward(&xs)
     }
 
@@ -68,9 +80,23 @@ impl PolicyNet {
     ///
     /// The result holds `sum |L_n|` values, not `batch x POLICY_SIZE`.
     pub fn forward_legal(&self, planes: &Tensor, legal: &[Vec<MoveIndex>]) -> Result<LegalLogits> {
-        let xs = self.embedding.forward(planes)?;
-        let xs = self.encoder.forward(&xs)?;
+        let xs = self.encode(planes)?;
         self.head.forward_legal(&xs, legal)
+    }
+
+    /// Both heads, from one pass through the encoder.
+    pub fn forward_all(&self, planes: &Tensor, legal: &[Vec<MoveIndex>]) -> Result<Output> {
+        let xs = self.encode(planes)?;
+        Ok(Output {
+            policy: self.head.forward_legal(&xs, legal)?,
+            value: self.value.forward(&xs)?,
+        })
+    }
+
+    /// Planes to square tokens.
+    fn encode(&self, planes: &Tensor) -> Result<Tensor> {
+        let xs = self.embedding.forward(planes)?;
+        self.encoder.forward(&xs)
     }
 
     /// Every parameter, with the name it is stored under.
@@ -79,6 +105,7 @@ impl PolicyNet {
         self.embedding.named_vars("embedding", &mut vars);
         self.encoder.named_vars("encoder", &mut vars);
         self.head.named_vars("head", &mut vars);
+        self.value.named_vars("value", &mut vars);
         vars
     }
 

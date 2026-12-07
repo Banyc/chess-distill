@@ -63,12 +63,17 @@ for each of n_layers:
 
 norm(x)                           → [B, 64, d_model]
 
+policy head:
   destination = dense(d_model)  per square      → [B, 64, d_model]
   pairs = x · destinationᵀ / sqrt(d_model)      → [B, 64, 64]
   promotions = dense(d_model → 4)               → [B, 64, 4]
-  planes 1..4 = pairs + promotions[origin]
-  concat planes 0..4                            → [B, 64, 64, 5]
-  flatten                                       → [B, 20480]
+  logit(from, to) = pairs[from, to]
+  logit(from, to, promo) = pairs[from, to] + promotions[from, promo]
+  gather the legal indices                      → [Σ|L_n|]
+
+value head:
+  mean over the 64 tokens                       → [B, d_model]
+  dense(d_model → 1), tanh                     → [B]
 ```
 
 Each square is one token. Attention is unconstrained over the 64 tokens: a
@@ -94,6 +99,15 @@ the origin, and the mask removes the pairs that are not promotions.
 softmax of Stockfish's MultiPV scores and `q` the softmax of the model's logits
 over the legal indices. Minimizing it minimizes `KL(p ‖ q)`; its gradient with
 respect to a logit is `q - p`.
+
+The value head adds a second objective: mean squared error against
+`tanh(s / 400)`, where `s` is the score of Stockfish's own best line in
+centipawns from the side to move. Four pawns becomes `tanh(1) = 0.76` and a
+mate saturates at ±1. The scale compresses a large advantage instead of clipping
+it, and the sign is the side to move's, so one head reads both players'
+positions. The two objectives share the encoder and are summed for one backward
+pass: `policy + value`, with the logged `loss` column staying the policy cross
+entropy and `value` its own column.
 
 ## The shard format
 
@@ -121,7 +135,9 @@ but valid-looking input.
 
 ## Training
 
-One step: batch of samples → forward → masked cross entropy → backward → AdamW.
+One step: batch of samples → forward → cross entropy + value MSE → backward →
+AdamW, with `metrics.csv` recording the policy loss, its KL decomposition, the
+overlap, and the value error per step.
 Shards are read in file-name order and rewound at the end, so `steps` alone
 determines the run length. The learning rate warms up linearly and decays
 cosine to a tenth of the peak. Checkpoints are a directory holding

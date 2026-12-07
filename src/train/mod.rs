@@ -15,7 +15,7 @@ use crate::data::Batcher;
 use crate::model::{ModelConfig, PolicyNet};
 use crate::parse_device;
 
-pub use loss::{distillation_loss, overlap_and_top1, teacher_entropy};
+pub use loss::{distillation_loss, overlap_and_top1, teacher_entropy, value_loss};
 
 /// Everything a run needs besides the model shape and the data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,20 +91,33 @@ pub fn train(
         let lr = schedule::learning_rate(config, step);
         optimizer.set_learning_rate(lr);
 
-        let logits = net.forward_legal(&batch.planes, &batch.legal)?;
-        let loss = distillation_loss(&logits, &batch.target)?;
-        let loss_value = loss.to_scalar::<f32>()?;
+        let output = net.forward_all(&batch.planes, &batch.legal)?;
+        let policy = distillation_loss(&output.policy, &batch.target)?;
+        let value = value_loss(&output.value, &batch.value)?;
+        let loss_value = policy.to_scalar::<f32>()?;
+        let value_value = value.to_scalar::<f32>()?;
         let entropy = teacher_entropy(&batch.target);
-        let (overlap, top1) = overlap_and_top1(&logits, &batch.target)?;
+        let (overlap, top1) = overlap_and_top1(&output.policy, &batch.target)?;
         metrics.record(metrics::MetricPoint::new(
-            step, loss_value, top1, lr, entropy, overlap,
+            step,
+            loss_value,
+            top1,
+            lr,
+            entropy,
+            overlap,
+            value_value,
         ))?;
+
+        // Both heads share the encoder, so the two objectives are one backward
+        // pass. The logged `loss` stays the policy cross entropy, the number
+        // this project is about; the value is its own column.
+        let loss = policy.broadcast_add(&value)?;
         let grads = loss.backward()?;
         optimizer.step(&grads)?;
 
         if step % config.log_every == 0 || step == 1 {
             eprintln!(
-                "step {step}/{} loss {loss_value:.4} kl {:.4} top1 {top1:.3} lr {lr:.2e} skipped {}",
+                "step {step}/{} loss {loss_value:.4} kl {:.4} value {value_value:.4} top1 {top1:.3} lr {lr:.2e} skipped {}",
                 config.steps,
                 loss_value - entropy,
                 batcher.skipped()
@@ -130,6 +143,44 @@ mod tests {
 
     /// A model this small trains in milliseconds, but it exercises the whole
     /// path: forward over legal moves, softmax, backward, AdamW.
+    #[test]
+    fn the_value_head_receives_a_gradient() {
+        let device = Device::Cpu;
+        let net = PolicyNet::new(
+            ModelConfig {
+                d_model: 16,
+                n_layers: 1,
+                n_heads: 2,
+                d_ff: 32,
+            },
+            &device,
+        )
+        .unwrap();
+        let planes = Tensor::randn(0f32, 1.0, (2, NUM_PLANES, BOARD_SQUARES), &device).unwrap();
+        let legal = vec![vec![3u16, 11], vec![5u16, 17]];
+        let output = net.forward_all(&planes, &legal).unwrap();
+        let loss = value_loss(&output.value, &[0.5, -0.5]).unwrap();
+        let grads = loss.backward().unwrap();
+
+        let (name, var) = net
+            .named_vars()
+            .into_iter()
+            .find(|(name, _)| name.starts_with("value."))
+            .expect("the model has a value head");
+        let gradient = grads
+            .get(&var)
+            .unwrap_or_else(|| panic!("{name} has no gradient"));
+        let magnitude: f32 = gradient
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap()
+            .iter()
+            .map(|value| value.abs())
+            .sum();
+        assert!(magnitude > 0.0, "{name} took no step");
+    }
+
     #[test]
     fn a_few_steps_reduce_the_loss() {
         let device = Device::Cpu;

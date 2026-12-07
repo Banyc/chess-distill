@@ -3,5 +3,7 @@
 pub mod distribution;
 pub mod uci;
 
-pub use distribution::{Score, TeacherParams, centipawns, distribution};
+pub use distribution::{
+    Score, TeacherParams, VALUE_SCALE_CP, centipawns, distribution, value_target,
+};
 pub use uci::Stockfish;

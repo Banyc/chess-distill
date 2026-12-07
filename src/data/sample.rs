@@ -8,7 +8,7 @@ use crate::board::mv::index as move_index;
 use crate::board::position::{from_fen, legal_moves};
 use crate::encode::encode;
 use crate::encode::planes::{BOARD_SQUARES, ENCODED_SIZE, NUM_PLANES};
-use crate::teacher::{TeacherParams, distribution};
+use crate::teacher::{TeacherParams, distribution, value_target};
 
 use super::shard::ShardRecord;
 
@@ -22,6 +22,9 @@ pub struct Sample {
     pub legal: Vec<MoveIndex>,
     /// Teacher probability per move index; sums to 1.
     pub target: Vec<(MoveIndex, f32)>,
+    /// The teacher's value for the position, in `[-1, 1]`, signed for the side
+    /// to move.
+    pub value: f32,
 }
 
 impl Sample {
@@ -48,10 +51,18 @@ impl Sample {
             .into_iter()
             .map(|(index, probability)| (index, probability as f32))
             .collect();
+        // The generator writes the MultiPV lines best first, so the first score
+        // is the teacher's judgement of the position itself.
+        let best = record
+            .moves
+            .first()
+            .map(|(_, score)| *score)
+            .context("record has no scored move")?;
         Ok(Some(Self {
             planes: encode(&position),
             legal,
             target,
+            value: value_target(best, params),
         }))
     }
 }
@@ -67,6 +78,8 @@ pub struct Batch {
     pub legal: Vec<Vec<MoveIndex>>,
     /// Teacher probability per legal move of that position; each row sums to 1.
     pub target: Vec<Vec<f32>>,
+    /// The teacher's value for each position, in `[-1, 1]`.
+    pub value: Vec<f32>,
 }
 
 impl Batch {
@@ -89,6 +102,7 @@ pub fn collate(samples: &[Sample], device: &Device) -> Result<Batch> {
     let mut planes = Vec::with_capacity(samples.len() * ENCODED_SIZE);
     let mut legal = Vec::with_capacity(samples.len());
     let mut target = Vec::with_capacity(samples.len());
+    let mut value = Vec::with_capacity(samples.len());
 
     for sample in samples {
         if sample.planes.len() != ENCODED_SIZE {
@@ -109,6 +123,7 @@ pub fn collate(samples: &[Sample], device: &Device) -> Result<Batch> {
         }
         legal.push(sample.legal.clone());
         target.push(row);
+        value.push(sample.value);
     }
 
     Ok(Batch {
@@ -116,6 +131,7 @@ pub fn collate(samples: &[Sample], device: &Device) -> Result<Batch> {
             .context("planes tensor")?,
         legal,
         target,
+        value,
     })
 }
 

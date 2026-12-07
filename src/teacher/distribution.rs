@@ -57,6 +57,19 @@ pub fn centipawns(score: Score, mate_cp: f64) -> f64 {
     }
 }
 
+/// Centipawns at which the value target saturates: four pawns is
+/// `tanh(1) = 0.76`, ten pawns is `0.9999`.
+pub const VALUE_SCALE_CP: f64 = 400.0;
+
+/// The teacher's value for a position, in `[-1, 1]`.
+///
+/// `tanh(score / VALUE_SCALE_CP)` keeps the sign from the side to move's point
+/// of view, compresses a large advantage instead of clipping it, and maps a
+/// mate to +1 or -1 because the projected mate score is far past the scale.
+pub fn value_target(score: Score, params: &TeacherParams) -> f32 {
+    (centipawns(score, params.mate_cp) / VALUE_SCALE_CP).tanh() as f32
+}
+
 /// Turns ranked scores into a probability per move.
 ///
 /// The result has one entry per input move and sums to 1. Scores are shifted by
@@ -139,6 +152,19 @@ mod tests {
         let warm = probabilities(&scored, 1_000.0);
         assert!(warm[1] > warm[0] && warm[0] > warm[2]);
         assert!(warm[1] < 0.4, "warm distribution is {warm:?}");
+    }
+
+    #[test]
+    fn the_value_target_is_signed_and_saturating() {
+        let params = TeacherParams::default();
+        assert_eq!(value_target(Score::Cp(0), &params), 0.0);
+        let four = value_target(Score::Cp(400), &params);
+        assert!((four - 1f32.tanh()).abs() < 1e-6, "{four}");
+        let ten = value_target(Score::Cp(4_000), &params);
+        assert!(ten > 0.999, "{ten}");
+        assert!(value_target(Score::Cp(-400), &params) < -0.7);
+        assert_eq!(value_target(Score::Mate(1), &params), 1.0);
+        assert_eq!(value_target(Score::Mate(-1), &params), -1.0);
     }
 
     #[test]
