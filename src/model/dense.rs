@@ -37,40 +37,38 @@ impl Dense {
     }
 }
 
-/// Layer normalisation over the last dimension, `[rows, d] -> [rows, d]`.
+/// Root-mean-square normalisation over the last dimension, `[rows, d] -> [rows, d]`.
+///
+/// `y = x / sqrt(mean(x²) + eps) * w`: the vector is rescaled to unit RMS and
+/// rotated by a learned gain. The mean is not subtracted, so one parameter
+/// vector replaces LayerNorm's weight and bias, and one reduction replaces two.
 #[derive(Debug)]
-pub struct Norm {
+pub struct RmsNorm {
     weight: Var,
-    bias: Var,
     eps: f64,
 }
 
-impl Norm {
-    /// Creates the normalisation with unit scale and zero shift.
+impl RmsNorm {
+    /// Creates the normalisation with unit gain.
     pub fn new(d_model: usize, device: &Device) -> Result<Self> {
         Ok(Self {
             weight: Var::ones((d_model,), DType::F32, device)?,
-            bias: Var::zeros((d_model,), DType::F32, device)?,
             eps: 1e-5,
         })
     }
 
-    /// Normalises the last dimension and applies the learned affine map.
+    /// Normalises the last dimension and applies the learned gain.
     pub fn forward(&self, xs: &Tensor) -> Result<Tensor> {
-        let mean = xs.mean_keepdim(D::Minus1)?;
-        let centered = xs.broadcast_sub(&mean)?;
-        let variance = centered.sqr()?.mean_keepdim(D::Minus1)?;
-        let denom = variance.affine(1.0, self.eps)?.sqrt()?;
-        let normalized = centered.broadcast_div(&denom)?;
-        Ok(normalized
-            .broadcast_mul(self.weight.as_tensor())?
-            .broadcast_add(self.bias.as_tensor())?)
+        let mean_square = xs.sqr()?.mean_keepdim(D::Minus1)?;
+        let inverse_rms = mean_square.affine(1.0, self.eps)?.sqrt()?.recip()?;
+        Ok(xs
+            .broadcast_mul(&inverse_rms)?
+            .broadcast_mul(self.weight.as_tensor())?)
     }
 
-    /// Appends `{prefix}.weight` and `{prefix}.bias`.
+    /// Appends `{prefix}.weight`.
     pub fn named_vars(&self, prefix: &str, out: &mut Vec<(String, Var)>) {
         out.push((format!("{prefix}.weight"), self.weight.clone()));
-        out.push((format!("{prefix}.bias"), self.bias.clone()));
     }
 }
 
@@ -79,15 +77,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn norm_output_has_zero_mean_and_unit_variance() {
+    fn rms_norm_scales_to_unit_rms_without_centering() {
         let device = Device::Cpu;
-        let norm = Norm::new(4, &device).unwrap();
+        let norm = RmsNorm::new(4, &device).unwrap();
         let xs = Tensor::new(&[[1f32, 2., 3., 4.]], &device).unwrap();
         let ys = norm.forward(&xs).unwrap().to_vec2::<f32>().unwrap();
         let mean: f32 = ys[0].iter().sum::<f32>() / 4.0;
-        let variance: f32 = ys[0].iter().map(|v| (v - mean).powi(2)).sum::<f32>() / 4.0;
-        assert!(mean.abs() < 1e-5, "mean {mean}");
-        assert!((variance - 1.0).abs() < 1e-3, "variance {variance}");
+        let rms: f32 = (ys[0].iter().map(|v| v * v).sum::<f32>() / 4.0).sqrt();
+        assert!((rms - 1.0).abs() < 1e-4, "rms {rms}");
+        // The mean is kept, not removed: 2.5 / sqrt(7.5).
+        assert!((mean - 0.912_870_9).abs() < 1e-5, "mean {mean}");
+    }
+
+    #[test]
+    fn rms_norm_is_scale_invariant() {
+        let device = Device::Cpu;
+        let norm = RmsNorm::new(3, &device).unwrap();
+        let xs = Tensor::new(&[[1f32, -2., 0.5]], &device).unwrap();
+        let scaled = xs.affine(10.0, 0.0).unwrap();
+        let a = norm.forward(&xs).unwrap().to_vec2::<f32>().unwrap();
+        let b = norm.forward(&scaled).unwrap().to_vec2::<f32>().unwrap();
+        for (x, y) in a[0].iter().zip(&b[0]) {
+            assert!((x - y).abs() < 1e-5, "{x} vs {y}");
+        }
     }
 
     #[test]

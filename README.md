@@ -52,7 +52,7 @@ src/
     generate.rs   random games, Stockfish labels, shard rollover
   model/
     config.rs     d_model, n_layers, n_heads, d_ff
-    dense.rs      dense layer and layer norm, parameters as Vars
+    dense.rs      dense layer and RMSNorm, parameters as Vars
     embed.rs      planes → one token per square + position embedding
     attention.rs  multi-head self-attention over the 64 tokens
     encoder.rs    pre-norm encoder layers, residual stream

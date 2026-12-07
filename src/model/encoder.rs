@@ -5,7 +5,7 @@ use candle_core::{Device, Tensor, Var};
 
 use super::attention::Attention;
 use super::config::ModelConfig;
-use super::dense::{Dense, Norm};
+use super::dense::{Dense, RmsNorm};
 
 /// `x + attention(norm(x))`, then `x + feed_forward(norm(x))`.
 ///
@@ -13,9 +13,9 @@ use super::dense::{Dense, Norm};
 /// layers without amplifying the signal.
 #[derive(Debug)]
 pub struct Layer {
-    norm_attention: Norm,
+    norm_attention: RmsNorm,
     attention: Attention,
-    norm_ff: Norm,
+    norm_ff: RmsNorm,
     ff_in: Dense,
     ff_out: Dense,
 }
@@ -24,9 +24,9 @@ impl Layer {
     /// Creates one encoder layer.
     pub fn new(config: &ModelConfig, device: &Device) -> Result<Self> {
         Ok(Self {
-            norm_attention: Norm::new(config.d_model, device)?,
+            norm_attention: RmsNorm::new(config.d_model, device)?,
             attention: Attention::new(config, device)?,
-            norm_ff: Norm::new(config.d_model, device)?,
+            norm_ff: RmsNorm::new(config.d_model, device)?,
             ff_in: Dense::new(config.d_model, config.d_ff, device)?,
             ff_out: Dense::new(config.d_ff, config.d_model, device)?,
         })
@@ -66,7 +66,7 @@ impl Layer {
 #[derive(Debug)]
 pub struct Encoder {
     layers: Vec<Layer>,
-    norm_out: Norm,
+    norm_out: RmsNorm,
 }
 
 impl Encoder {
@@ -77,7 +77,7 @@ impl Encoder {
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
             layers,
-            norm_out: Norm::new(config.d_model, device)?,
+            norm_out: RmsNorm::new(config.d_model, device)?,
         })
     }
 
