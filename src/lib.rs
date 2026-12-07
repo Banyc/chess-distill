@@ -19,6 +19,7 @@ pub mod data;
 pub mod encode;
 pub mod model;
 pub mod play;
+pub mod plot;
 pub mod rng;
 pub mod teacher;
 pub mod train;

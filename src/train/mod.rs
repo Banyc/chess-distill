@@ -1,6 +1,7 @@
 //! Training: the loss, the schedule and the loop.
 
 pub mod loss;
+pub mod metrics;
 pub mod schedule;
 
 use std::path::Path;
@@ -73,6 +74,8 @@ pub fn train(
         },
     )?;
     let mut batcher = Batcher::new(data_dir)?;
+    let mut metrics = metrics::MetricsWriter::create(out_dir)?;
+    eprintln!("writing {}", metrics.path().display());
 
     for step in 1..=config.steps {
         let batch = match batcher.next_batch(config.batch_size, &device)? {
@@ -90,16 +93,21 @@ pub fn train(
 
         let logits = net.forward(&batch.planes)?;
         let loss = distillation_loss(&logits, &batch.mask, &batch.target)?;
+        let loss_value = loss.to_scalar::<f32>()?;
+        let top1 = top1_agreement(&logits, &batch.mask, &batch.target)?;
+        metrics.record(metrics::MetricPoint {
+            step,
+            loss: loss_value,
+            top1,
+            lr,
+        })?;
         let grads = loss.backward()?;
         optimizer.step(&grads)?;
 
         if step % config.log_every == 0 || step == 1 {
-            let value = loss.to_scalar::<f32>()?;
-            let top1 = top1_agreement(&logits, &batch.mask, &batch.target)?;
             eprintln!(
-                "step {step}/{} loss {value:.4} top1 {:.3} lr {lr:.2e} skipped {}",
+                "step {step}/{} loss {loss_value:.4} top1 {top1:.3} lr {lr:.2e} skipped {}",
                 config.steps,
-                top1,
                 batcher.skipped()
             );
         }

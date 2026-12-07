@@ -3,12 +3,12 @@
 
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use chess_distill::data::GenerateConfig;
 use chess_distill::model::ModelConfig;
-use chess_distill::play;
 use chess_distill::teacher::TeacherParams;
-use chess_distill::train::{self, TrainConfig};
+use chess_distill::train::{self, TrainConfig, metrics};
+use chess_distill::{play, plot};
 use clap::{Parser, Subcommand};
 
 #[derive(Debug, Parser)]
@@ -26,6 +26,8 @@ enum Command {
     Train(TrainArgs),
     /// Serve a checkpoint over UCI.
     Play(PlayArgs),
+    /// Draw a run's loss curve from its metrics.csv.
+    Plot(PlotArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -94,6 +96,16 @@ struct PlayArgs {
     device: String,
 }
 
+#[derive(Debug, clap::Args)]
+struct PlotArgs {
+    /// Run directory: the `--out` passed to `train`.
+    #[arg(long)]
+    run: PathBuf,
+    /// Output SVG; defaults to `<run>/loss.svg`.
+    #[arg(long)]
+    out: Option<PathBuf>,
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Generate(args) => chess_distill::data::generate(&GenerateConfig {
@@ -118,5 +130,21 @@ fn main() -> Result<()> {
             train::train(&args.data, &model_config, &train_config, &args.out)
         }
         Command::Play(args) => play::run_uci(&args.checkpoint, &args.device),
+        Command::Plot(args) => {
+            let points = metrics::read(&args.run)?;
+            let out = args.out.unwrap_or_else(|| args.run.join("loss.svg"));
+            let title = format!("training loss — {}", args.run.display());
+            std::fs::write(&out, plot::loss_svg(&points, &title))
+                .with_context(|| format!("writing `{}`", out.display()))?;
+            let first = points.first().map(|p| p.loss).unwrap_or(f32::NAN);
+            let last = points.last().map(|p| p.loss).unwrap_or(f32::NAN);
+            let best = points.iter().map(|p| p.loss).fold(f32::INFINITY, f32::min);
+            eprintln!(
+                "wrote {} ({} steps, loss {first:.4} → {last:.4}, best {best:.4})",
+                out.display(),
+                points.len()
+            );
+            Ok(())
+        }
     }
 }
