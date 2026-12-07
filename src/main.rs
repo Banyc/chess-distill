@@ -24,6 +24,8 @@ enum Command {
     Generate(GenerateArgs),
     /// Train the policy network on generated shards.
     Train(TrainArgs),
+    /// Score a checkpoint on a directory of shards.
+    Eval(EvalArgs),
     /// Serve a checkpoint over UCI.
     Play(PlayArgs),
     /// Draw a run's loss curve from its metrics.csv.
@@ -65,6 +67,10 @@ struct GenerateArgs {
     /// Plies per random game.
     #[arg(long, default_value_t = 40)]
     max_plies: u32,
+    /// Plies played but not recorded, so a held-out set does not share the
+    /// training corpus's opening positions.
+    #[arg(long, default_value_t = 0)]
+    skip_plies: u32,
     /// Records per shard file.
     #[arg(long, default_value_t = 20_000)]
     records_per_shard: usize,
@@ -84,6 +90,22 @@ struct TrainArgs {
     /// Directory the checkpoints are written to.
     #[arg(long, default_value = "checkpoints/run")]
     out: PathBuf,
+}
+
+#[derive(Debug, clap::Args)]
+struct EvalArgs {
+    /// Directory of `.cdst` shards to score.
+    #[arg(long)]
+    data: PathBuf,
+    /// Checkpoint directory written by `train`.
+    #[arg(long)]
+    checkpoint: PathBuf,
+    /// Samples per batch.
+    #[arg(long, default_value_t = 64)]
+    batch_size: usize,
+    /// `cpu`, `cuda` or `metal`.
+    #[arg(long, default_value = "cpu")]
+    device: String,
 }
 
 #[derive(Debug, clap::Args)]
@@ -126,12 +148,19 @@ fn main() -> Result<()> {
             },
             seed: args.seed,
             max_plies: args.max_plies,
+            skip_plies: args.skip_plies,
             records_per_shard: args.records_per_shard,
         }),
         Command::Train(args) => {
             let model_config = ModelConfig::load(&args.model_config)?;
             let train_config = TrainConfig::load(&args.train_config)?;
             train::train(&args.data, &model_config, &train_config, &args.out)
+        }
+        Command::Eval(args) => {
+            let summary =
+                train::evaluate(&args.data, &args.checkpoint, args.batch_size, &args.device)?;
+            println!("{}", summary.line());
+            Ok(())
         }
         Command::Play(args) => play::run_uci(&args.checkpoint, &args.device, args.temperature),
         Command::Plot(args) => {

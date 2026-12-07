@@ -33,6 +33,11 @@ pub struct GenerateConfig {
     pub seed: u64,
     /// Length of each random game in plies.
     pub max_plies: u32,
+    /// Plies played but not recorded at the start of each game.
+    ///
+    /// A held-out set uses a non-zero value so its opening positions are not
+    /// the training corpus's.
+    pub skip_plies: u32,
     /// Records per shard file.
     pub records_per_shard: usize,
 }
@@ -53,6 +58,13 @@ pub fn generate(config: &GenerateConfig) -> Result<()> {
     if config.records_per_shard == 0 {
         bail!("records_per_shard must be positive");
     }
+    if config.skip_plies >= config.max_plies {
+        bail!(
+            "skip_plies ({}) must be smaller than max_plies ({})",
+            config.skip_plies,
+            config.max_plies
+        );
+    }
     std::fs::create_dir_all(&config.out_dir)
         .with_context(|| format!("creating `{}`", config.out_dir.display()))?;
 
@@ -70,29 +82,32 @@ pub fn generate(config: &GenerateConfig) -> Result<()> {
 
     'games: while collected < config.positions {
         let mut position = startpos();
-        for _ in 0..config.max_plies {
+        for ply in 0..config.max_plies {
             if is_over(&position) {
                 break;
             }
             let legals = legal_moves(&position);
-            if writer.written() == config.records_per_shard {
-                writer.finish()?;
-                shard_index += 1;
-                writer = ShardWriter::create(&shard_path(&config.out_dir, shard_index), header)?;
-            }
+            if ply >= config.skip_plies {
+                if writer.written() == config.records_per_shard {
+                    writer.finish()?;
+                    shard_index += 1;
+                    writer =
+                        ShardWriter::create(&shard_path(&config.out_dir, shard_index), header)?;
+                }
 
-            let fen = to_fen(&position);
-            let scored = teacher.analyse(&fen, config.depth)?;
-            writer.push(&ShardRecord { fen, moves: scored })?;
-            collected += 1;
-            if collected.is_multiple_of(100) {
-                eprintln!(
-                    "labelled {collected}/{} positions (shard {shard_index})",
-                    config.positions
-                );
-            }
-            if collected == config.positions {
-                break 'games;
+                let fen = to_fen(&position);
+                let scored = teacher.analyse(&fen, config.depth)?;
+                writer.push(&ShardRecord { fen, moves: scored })?;
+                collected += 1;
+                if collected.is_multiple_of(100) {
+                    eprintln!(
+                        "labelled {collected}/{} positions (shard {shard_index})",
+                        config.positions
+                    );
+                }
+                if collected == config.positions {
+                    break 'games;
+                }
             }
 
             let mv = legals[rng.below(legals.len())];

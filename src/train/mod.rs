@@ -1,5 +1,6 @@
 //! Training: the loss, the schedule and the loop.
 
+pub mod evaluate;
 pub mod loss;
 pub mod metrics;
 pub mod schedule;
@@ -15,6 +16,7 @@ use crate::data::Batcher;
 use crate::model::{ModelConfig, PolicyNet};
 use crate::parse_device;
 
+pub use evaluate::{EvalSummary, evaluate};
 pub use loss::{distillation_loss, overlap_and_top1, teacher_entropy, value_loss};
 
 /// Everything a run needs besides the model shape and the data.
