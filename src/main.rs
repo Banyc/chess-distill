@@ -26,6 +26,8 @@ enum Command {
     Train(TrainArgs),
     /// Score a checkpoint on a directory of shards.
     Eval(EvalArgs),
+    /// Interpolate checkpoints that share a shape.
+    Merge(MergeArgs),
     /// Serve a checkpoint over UCI.
     Play(PlayArgs),
     /// Draw a run's loss curve from its metrics.csv.
@@ -109,6 +111,22 @@ struct EvalArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct MergeArgs {
+    /// Checkpoint directories, in the order the weights are given.
+    #[arg(long, required = true, num_args = 1..)]
+    checkpoint: Vec<PathBuf>,
+    /// Coefficient per checkpoint; equal when omitted.
+    #[arg(long, num_args = 1..)]
+    weights: Vec<f64>,
+    /// Rescale each tensor to this checkpoint's length, an index into --checkpoint.
+    #[arg(long)]
+    scale_to: Option<usize>,
+    /// Output checkpoint directory.
+    #[arg(long)]
+    out: PathBuf,
+}
+
+#[derive(Debug, clap::Args)]
 struct PlayArgs {
     /// Checkpoint directory written by `train`.
     #[arg(long)]
@@ -160,6 +178,21 @@ fn main() -> Result<()> {
             let summary =
                 train::evaluate(&args.data, &args.checkpoint, args.batch_size, &args.device)?;
             println!("{}", summary.line());
+            Ok(())
+        }
+        Command::Merge(args) => {
+            let weights = if args.weights.is_empty() {
+                vec![1.0; args.checkpoint.len()]
+            } else {
+                args.weights.clone()
+            };
+            chess_distill::model::merge::merge(
+                &args.checkpoint,
+                &weights,
+                args.scale_to,
+                &args.out,
+            )?;
+            eprintln!("wrote {}", args.out.display());
             Ok(())
         }
         Command::Play(args) => play::run_uci(&args.checkpoint, &args.device, args.temperature),

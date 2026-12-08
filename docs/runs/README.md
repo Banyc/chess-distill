@@ -77,6 +77,46 @@ A showed is that the corpus is six times larger.
 The next buys, in the order these measurements rank them: depth-10 volume, then
 a longer run on it, then capacity at that larger sample budget.
 
+Every number here is CPU: the machine has an AMD Radeon 760M (an integrated GPU
+with `/dev/kfd` but no ROCm toolchain), and Candle 0.11 offers CUDA and Metal
+backends only, so `--device cuda` cannot be built on this host.
+
+## Weight interpolation
+
+`chess-distill merge --checkpoint a --checkpoint b --weights 3 1 [--scale-to 1]`
+writes the weighted interpolation of same-shape checkpoints, optionally
+rescaled so each tensor keeps the length it has in one parent. On the same
+holdout, floor `H(p) = 0.8809`:
+
+| merge | KL |
+|---|---|
+| a-steps alone (6,000 steps, 12k positions) | 1.7684 |
+| b-data alone (6,000 steps, 72k positions) | 1.6739 |
+| a-steps : b-data = 3:1 | 1.7856 |
+| a-steps : b-data = 1:1 | 2.1293 |
+| a-steps : b-data = 1:3 | 1.7127 |
+| that 1:3 merge, rescaled to b-data's lengths | 1.6961 |
+| baseline : b-data = 1:3 | 1.7507 |
+| that 1:3 merge, rescaled to b-data's lengths | 1.7001 |
+| baseline : a-steps : b-data = 1:1:1 | 2.3537 |
+| b-data steps 5,000 and 6,000 | 1.6675 |
+| b-data steps 4,000, 5,000 and 6,000 | 1.6693 |
+| b-data steps 3,000 and 6,000 | 1.6849 |
+
+Two separate findings.
+
+- Interpolating **different runs** loses. Every cross-run merge is worse than
+  its better parent, and the equal-weight merges are far worse (up to +0.55
+  nats): the runs started from different weights and followed different
+  gradients, so the straight line between them leaves the surface. Rescaling to
+  the better parent's tensor lengths recovers part of the damage (1.7127 →
+  1.6961, 1.7507 → 1.7001) and still does not beat that parent.
+- Interpolating **one run's own checkpoints** gains a little. The mean of
+  b-data's last two checkpoints is 0.0064 nats better than the last one alone
+  (1.6675 against 1.6739), which makes it the best score measured here; adding
+  older checkpoints erodes the gain (1.6693, 1.6849). This is the only
+  interpolation that pays, and it costs one merge.
+
 ## Files
 
 Each `docs/runs/<name>/` holds `metrics.csv` (one row per step), `train.toml`,

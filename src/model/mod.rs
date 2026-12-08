@@ -6,6 +6,7 @@ mod dense;
 mod embed;
 mod encoder;
 mod head;
+pub mod merge;
 mod value;
 
 pub use config::ModelConfig;
