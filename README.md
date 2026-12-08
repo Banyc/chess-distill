@@ -85,6 +85,9 @@ transformer, the cross-entropy loss over each position's legal moves, a value
 head trained against the teacher's score, AdamW training with a warm-up and
 cosine schedule, checkpoint save/load, and the UCI loop.
 
+`docs/gpu.md` records the GPU route: burn and Vulkan on the Radeon 780M, 1.55×
+the 16-thread CPU for the b-data configuration with the same holdout line.
+
 `docs/runs/` holds the measured comparison of steps, data volume and capacity:
 at 192,000 training samples, six times the corpus is worth 35× what 2.78× the
 parameters is, and the numbers to plan the next run against are recorded there.

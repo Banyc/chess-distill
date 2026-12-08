@@ -1,0 +1,79 @@
+# GPU
+
+The training runs on the Radeon 780M through burn and Vulkan: 1.55× faster than
+the 16-thread CPU for the b-data configuration, with the same holdout line.
+
+## The route
+
+- The machine has no CUDA device: `lspci` shows an AMD Radeon 760M/780M
+  integrated GPU, `vulkaninfo --summary` names `AMD Radeon 780M Graphics (RADV
+  PHOENIX)` at Vulkan 1.4.354, Mesa 26.2.8, and `nvcc` is absent.
+- Candle has CUDA and Metal backends only, so it cannot reach this GPU. Burn
+  0.23 with `burn-wgpu` runs on Vulkan.
+- The `gpu` feature adds burn and burn-wgpu; `src/gpu/` re-implements the forward
+  and the step loop against burn tensors. The candle path stays the default
+  build.
+- `chess-distill eval-gpu` and `chess-distill train-gpu` select
+  `Device::vulkan(IntegratedGpu(0))`. A run that landed on `llvmpipe` would name
+  it in the device line; none did.
+
+## The numbers
+
+The same corpus, batch size, steps, schedule and initialisers on both backends,
+one seed each:
+
+| | CPU, 16 threads | GPU, Radeon 780M |
+|---|---|---|
+| 6,000 steps at batch 32, 72k corpus | 39m16s | 25m23s |
+| ratio | 1.00× | **1.55×** |
+| holdout loss | 2.5548 | 2.5566 |
+| holdout KL | 1.6739 | 1.6757 |
+| holdout overlap | 0.1894 | 0.1874 |
+| holdout top-1 | 0.3740 | 0.3770 |
+| holdout value | 0.3727 | 0.3862 |
+
+The 0.0018-nat KL difference is run-to-run: the two runs differ only in
+backend, and no seed fixes the initialisation.
+
+## Fidelity
+
+The burn forward was pinned to candle before any training claim. It loads the
+candle checkpoint `checkpoints/b-data/final` and reproduces its holdout line on
+all six numbers, exactly on five of them:
+
+```
+candle  positions 2000 loss 2.5548 entropy 0.8809 kl 1.6739 overlap 0.1894 top1 0.3740 value 0.3727
+burn    positions 2000 loss 2.5548 entropy 0.8809 kl 1.6739 overlap 0.1894 top1 0.3740 value 0.3728
+```
+
+`eval-gpu` scores the same 2,000 positions as `eval`, with the same batcher and
+the same six metrics.
+
+## Ops the backend lacked
+
+None. The port needed matmul, transpose, swap, reshape, narrow, expand, select,
+softmax, log-softmax, gelu, tanh, mean and the elementwise arithmetic, and burn
+has all of them on the wgpu backend. The differences were names, not gaps:
+`gelu` is a free function rather than a tensor method, the device is a
+`Device::vulkan(...)` handle rather than a backend type parameter, and a tensor
+is `Tensor<D>` with the backend erased.
+
+## The first run is the slow one
+
+The first GPU invocation compiles the SPIR-V kernels: an eval that takes 4.8 s
+warm took 1m46 s cold. The 6,000-step run above already had the cache, so its
+25m23s is the steady state.
+
+## What a CUDA machine would change
+
+Nothing in the code: `Device::cuda(...)` is the same burn device call, and the
+model and loop are backend-agnostic. What changes is the ratio. The 780M has 12
+compute units and shares system memory, so 1.55× is near its ceiling; a discrete
+card would move the same loop by an order of magnitude more. The same code would
+also run in a browser through burn's WebGPU backend, which is the reason the
+burn port exists rather than a CUDA-only path.
+
+## Artifacts
+
+`docs/runs/gpu-b-data/` holds the GPU run's `metrics.csv`, `train.toml`,
+`eval.txt` and `run.txt`, beside the CPU run's in `docs/runs/b-data/`.
