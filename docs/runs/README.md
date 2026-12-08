@@ -212,6 +212,15 @@ chess-distill generate --out data/volume --positions 60000 --depth 8 \
 for f in data/shard-*.cdst;   do cp "$f" "data/corpus72k/base-$(basename "$f")"; done
 for f in data/volume/*.cdst;  do cp "$f" "data/corpus72k/volume-$(basename "$f")"; done
 
+# design A corpus: 240,000 more depth-8 positions, seed 4 (35m28s, 21,700,201 bytes)
+chess-distill generate --out data/volume4 --positions 240000 --depth 8 \
+    --multipv 4 --max-plies 100 --seed 4 --records-per-shard 20000
+
+# corpus312k: the 12,000 depth-10 shards plus 300,000 depth-8 ones (18 shards, 28,209,451 bytes)
+for f in data/shard-*.cdst;    do cp "$f" "data/corpus312k/base-$(basename "$f")"; done
+for f in data/volume/*.cdst;   do cp "$f" "data/corpus312k/volume-$(basename "$f")"; done
+for f in data/volume4/*.cdst;  do cp "$f" "data/corpus312k/volume4-$(basename "$f")"; done
+
 # the three runs, then the scores
 chess-distill train --data data --model-config configs/model/default.toml \
     --train-config docs/runs/a-steps/train.toml --out checkpoints/a-steps
