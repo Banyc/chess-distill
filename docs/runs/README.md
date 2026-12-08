@@ -135,12 +135,43 @@ The fixed encoding buys 0.046 nats of KL and 0.0065 of overlap, and removes
 for the learned GPU run; with one seed on a shared machine that difference is
 not attributable to the encoding, and no speed claim is made from it.
 
+## Steps
+
+The sinusoid model continued from its own checkpoint, 6,000 then 12,000 more
+steps on the same 72k corpus, each continuation a fresh cosine cycle with the
+Adam moments restarted:
+
+| steps | wall clock | parameters | holdout loss | KL | overlap | top-1 | value |
+|---|---|---|---|---|---|---|---|
+| 6,000 | 16m51s | 812,805 | 2.5091 | 1.6281 | 0.1959 | 0.3730 | 0.3731 |
+| 12,000 | 16m16s | 812,805 | 2.4806 | 1.5997 | 0.2096 | 0.3760 | 0.3512 |
+| 24,000 | 40m36s | 812,805 | 2.4772 | 1.5963 | 0.2003 | 0.3810 | 0.7097 |
+| 24,000, last two averaged | 0.02s merge, 2.38s eval | 812,805 | 2.4380 | 1.5571 | 0.2057 | 0.3810 | 0.4369 |
+
+The 0.0284-nat first continuation, fourteen times the 0.002 run-to-run scale,
+**selected the more-steps branch**: the 24,000-step row is that branch executed.
+Its own gain, 0.0034 nats and 1.7 times the scale, came with the value head
+degrading from 0.3512 to 0.7097, which decided against a third continuation.
+Steps saturate around 12,000 on this corpus, so the next lever is positions,
+not more of the same steps.
+
+Averaging the last two checkpoints of the 24,000-step run beats both parents:
+1.5571 against 1.5690 and 1.5963, which is 0.0119 below the better parent, six
+times the 0.002 scale. That is the strongest paying interpolation measured here;
+b-data's last-two average paid 0.0064 (1.6675 against 1.6739).
+
+Capacity stays deferred: 2.78× the parameters did nothing at 192,000 samples and
+the corpus holds 72,000, so a width test waits for 750,000.
+
 ## Files
 
-Each `docs/runs/<name>/` holds `metrics.csv` (one row per step), `train.toml`,
-`eval.txt` (the `eval` line, reproducible byte for byte) and `run.txt` (the
-command and the shell's wall clock). `curves.svg` draws the loss and the KL as
-19-step exponential running means, one colour per run.
+Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
+`train.toml`, `eval.txt` (the `eval` line, reproducible byte for byte) and
+`run.txt` (the command, the device, the shell's wall clock and the parameter
+count). `gpu-sinusoids-24k-avg/` trains nothing, so it holds `eval.txt`,
+`parents.txt` with both parents' lines, and `run.txt` for the merge.
+`curves.svg` draws the loss and the KL as 19-step exponential running means, one
+colour per run.
 
 ## Reproduce
 
