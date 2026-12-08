@@ -98,6 +98,9 @@ struct TrainArgs {
     /// Directory the checkpoints are written to.
     #[arg(long, default_value = "checkpoints/run")]
     out: PathBuf,
+    /// Checkpoint to continue from instead of a fresh initialisation.
+    #[arg(long)]
+    resume: Option<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -212,7 +215,13 @@ fn main() -> Result<()> {
         Command::Train(args) => {
             let model_config = ModelConfig::load(&args.model_config)?;
             let train_config = TrainConfig::load(&args.train_config)?;
-            train::train(&args.data, &model_config, &train_config, &args.out)
+            train::train(
+                &args.data,
+                &model_config,
+                &train_config,
+                &args.out,
+                args.resume.as_deref(),
+            )
         }
         Command::Eval(args) => {
             let summary =

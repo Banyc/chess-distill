@@ -8,7 +8,7 @@ pub mod schedule;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use candle_core::Var;
+use candle_core::{Device, Var};
 use candle_nn::optim::{AdamW, Optimizer, ParamsAdamW};
 use serde::{Deserialize, Serialize};
 
@@ -50,22 +50,40 @@ impl TrainConfig {
     }
 }
 
-/// Trains a fresh network on the shards in `data_dir`, writing checkpoints to
+/// The weights a run starts from: a fresh initialisation, or a checkpoint's.
+///
+/// A continuation keeps the weights only — Adam's moments start at zero and the
+/// schedule starts at step 1, the same warm-start semantics as
+/// `train-gpu --resume`.
+fn initial_net(
+    model_config: &ModelConfig,
+    device: &Device,
+    resume: Option<&Path>,
+) -> Result<PolicyNet> {
+    match resume {
+        Some(dir) => PolicyNet::load(dir, device),
+        None => PolicyNet::new(model_config.clone(), device),
+    }
+}
+
+/// Trains a network on the shards in `data_dir`, writing checkpoints to
 /// `out_dir`.
 ///
 /// A step consumes one batch; when the shards are exhausted the reader starts
-/// over, so `steps` alone decides the run's length.
+/// over, so `steps` alone decides the run's length. `resume` starts the run
+/// from a checkpoint's weights instead of a fresh initialisation.
 pub fn train(
     data_dir: &Path,
     model_config: &ModelConfig,
     config: &TrainConfig,
     out_dir: &Path,
+    resume: Option<&Path>,
 ) -> Result<()> {
     if config.batch_size == 0 || config.steps == 0 {
         anyhow::bail!("batch_size and steps must be positive");
     }
     let device = parse_device(&config.device)?;
-    let net = PolicyNet::new(model_config.clone(), &device)?;
+    let net = initial_net(model_config, &device, resume)?;
     let vars: Vec<Var> = net.named_vars().into_iter().map(|(_, var)| var).collect();
     let mut optimizer = AdamW::new(
         vars,
@@ -181,6 +199,49 @@ mod tests {
             .map(|value| value.abs())
             .sum();
         assert!(magnitude > 0.0, "{name} took no step");
+    }
+
+    #[test]
+    fn a_resumed_net_starts_from_the_saved_weights() {
+        let device = Device::Cpu;
+        let model_config = ModelConfig {
+            d_model: 16,
+            n_layers: 1,
+            n_heads: 2,
+            d_ff: 32,
+        };
+        let dir =
+            std::env::temp_dir().join(format!("chess-distill-cpu-resume-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let saved = PolicyNet::new(model_config.clone(), &device).unwrap();
+        saved.save(&dir).unwrap();
+
+        let planes = Tensor::randn(0f32, 1.0, (2, NUM_PLANES, BOARD_SQUARES), &device).unwrap();
+        let legal = vec![vec![3u16, 11], vec![5u16, 17]];
+        let before = saved
+            .forward_legal(&planes, &legal)
+            .unwrap()
+            .values
+            .to_vec1::<f32>()
+            .unwrap();
+
+        let resumed = initial_net(&model_config, &device, Some(&dir)).unwrap();
+        let after = resumed
+            .forward_legal(&planes, &legal)
+            .unwrap()
+            .values
+            .to_vec1::<f32>()
+            .unwrap();
+        assert_eq!(
+            before, after,
+            "the resumed net does not reproduce its checkpoint"
+        );
+
+        assert!(
+            initial_net(&model_config, &device, Some(&dir.join("absent"))).is_err(),
+            "a missing checkpoint must not fall back to a fresh initialisation"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

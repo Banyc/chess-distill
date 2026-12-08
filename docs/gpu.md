@@ -17,6 +17,11 @@ the 16-thread CPU for the b-data configuration, with the same holdout line.
   `Device::vulkan(IntegratedGpu(0))`. A run that landed on `llvmpipe` would name
   it in the device line; none did.
 
+`--resume <dir>` continues a run from a checkpoint's weights on both paths,
+`train` (candle) and `train-gpu` (burn). Adam's moments restart and the
+schedule restarts at step 1, so it is a warm start, not a restore of the
+optimiser's state.
+
 ## The numbers
 
 The same corpus, batch size, steps, schedule and initialisers on both backends,
