@@ -157,8 +157,10 @@ not more of the same steps.
 
 Averaging the last two checkpoints of the 24,000-step run beats both parents:
 1.5571 against 1.5690 and 1.5963, which is 0.0119 below the better parent, six
-times the 0.002 scale. That is the strongest paying interpolation measured here;
-b-data's last-two average paid 0.0064 (1.6675 against 1.6739).
+times the 0.002 scale. That is the strongest paying interpolation measured here.
+For comparison, b-data's last-two average paid 0.0064 (1.6675 against 1.6739),
+but that pair was measured before the fixed position encoding landed and its
+checkpoint scores 2.1149 at the tip, so the comparison is historical.
 
 Capacity stays deferred: 2.78× the parameters did nothing at 192,000 samples and
 the corpus holds 72,000, so a width test waits for 750,000.
