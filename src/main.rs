@@ -147,6 +147,9 @@ struct TrainGpuArgs {
     /// Directory the checkpoints are written to.
     #[arg(long, default_value = "checkpoints/gpu")]
     out: PathBuf,
+    /// Checkpoint to continue from instead of a fresh initialisation.
+    #[arg(long)]
+    resume: Option<PathBuf>,
 }
 
 #[cfg(feature = "gpu")]
@@ -236,7 +239,13 @@ fn main() -> Result<()> {
         Command::TrainGpu(args) => {
             let model_config = ModelConfig::load(&args.model_config)?;
             let train_config = TrainConfig::load(&args.train_config)?;
-            chess_distill::gpu::train::train(&args.data, &model_config, &train_config, &args.out)
+            chess_distill::gpu::train::train(
+                &args.data,
+                &model_config,
+                &train_config,
+                &args.out,
+                args.resume.as_deref(),
+            )
         }
         #[cfg(feature = "gpu")]
         Command::EvalGpu(args) => {
