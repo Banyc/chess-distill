@@ -175,17 +175,20 @@ the sinusoid encoding on both sides:
 | 72,000 positions | 2.7 | 2.5091 | 1.6281 | 0.1959 | 0.3730 | 0.3731 |
 | 312,000 positions | 0.6 | 2.5368 | 1.6559 | 0.2044 | 0.3735 | 0.3733 |
 
-At a fixed sample budget, 4.3× the positions costs 0.0278 nats, fourteen times
-the 0.002 run-to-run scale, because the same 192,000 samples now cover each
-position 0.6 times instead of 2.7. The lever is positions per sample, not
-positions: the 12,000-position run at 16 epochs (1.7684, measured before the
-position encoding landed) and the 72,000-position run at 2.7 epochs bracket an
-optimum near 2–3 epochs.
+**The data lever has saturated**: at a fixed sample budget 4.3× the positions does
+not pay, it costs 0.0278 nats, 13.9 times the 0.002 run-to-run scale.
 
-So a bigger corpus has to be paid for in steps. Design B, 28,000 steps at batch
-32 on the 312k corpus (896,000 samples, 2.9 epochs, about 1.6 h), is the run
-that tests fresh positions against repetition at equal epochs; it is not run
-here.
+The sample count is what the larger corpus is short of, not the epoch count. On
+the fixed 72k corpus more samples kept improving the holdout — 192,000 samples
+(2.7 epochs) 1.6281, 384,000 (5.3) 1.5997, 768,000 (10.7) 1.5963 — while the
+312k corpus at 192,000 samples (0.6 epochs) regressed to 1.6559. The 4.3×
+diversity was bought with a third of the exposure.
+
+So the corpus pays only if the samples grow with it. Design B as the goal framed
+it: 28,000 steps at batch 32 on the 312k corpus, 896,000 samples, 2.9 epochs,
+about 1.6 h. A sample-matched and cheaper version compares directly with a run
+that exists: 24,000 steps on the 312k corpus (768,000 samples, 2.5 epochs, about
+40 min) against the 24,000-step 72k run at 1.5963. Neither is run here.
 
 ## Files
 
