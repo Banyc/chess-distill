@@ -1,0 +1,92 @@
+# Runs
+
+Which of steps, data volume or capacity buys held-out KL? Three runs at a fixed
+sample budget, one holdout, one lever per run.
+
+## Design
+
+- **Holdout**: 2,000 positions, Stockfish depth 10, MultiPV 4, seed 2, the first
+  8 plies of each game played but not recorded. It is passed to `eval`, never to
+  `train`, and shares no position with either corpus.
+- **Corpora**: `data/` holds 12,000 positions at depth 10 (seed 1) and
+  `data/volume/` 60,000 at depth 8 (seed 3); `data/corpus72k/` holds both. Seed
+  3 rather than 1 because the generator's random walk, not the teacher, fixes
+  the positions: seed 1 with the same 100-ply games replays the 12,000-position
+  corpus, and a seed-3 walk still shares 111 of the 72,000 records with it, all
+  short-opening transpositions.
+- **Budget**: every run sees 192,000 samples, so a difference is a lever
+  difference. The baseline is the 1,200-step run the repo already had.
+- **Schedule**: lr 3e-4, cosine to 3e-5, warmup at 8% of the run's steps.
+
+## Holdout
+
+| run | change | samples | parameters | clock | loss | KL | overlap | top1 | value |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline | — | 38,400 | 821,189 | 8m46s | 2.5851 | 1.7041 | 0.1740 | 0.3660 | 0.6543 |
+| a-steps | 5× steps | 192,000 | 821,189 | 39m02s | 2.6493 | 1.7684 | 0.1890 | 0.3640 | 0.3840 |
+| b-data | 6× corpus | 192,000 | 821,189 | 39m16s | 2.5548 | 1.6739 | 0.1894 | 0.3740 | 0.3727 |
+| c-capacity | 2.8× parameters | 192,000 | 2,278,085 | 68m36s | 2.5521 | 1.6712 | 0.1866 | 0.3755 | 0.3126 |
+
+`loss` is the policy cross entropy on the holdout; its floor there is
+`H(p) = 0.8809`, so `KL = loss - 0.8809` is the distance still open.
+
+![loss and KL, running means](curves.svg)
+
+## Ranking
+
+Data volume is the lever.
+
+- **Data**: B against A, same steps and same samples, is 0.0945 nats lower
+  (1.6739 against 1.7684), 5.3% of A's distance.
+- **Steps alone**: A against the 1,200-step baseline is 0.0643 nats *higher*
+  (1.7684 against 1.7041). Its training KL fell to 1.4125 while its holdout KL
+  rose, and the train-to-holdout gap widened from 0.144 to 0.356: five times the
+  steps on the same 12,000 positions fit the corpus.
+- **Capacity**: C against B is 0.0027 nats lower (1.6712 against 1.6739), 0.16%
+  of B's distance, for 2.8× the parameters and 1.75× the clock. That is inside
+  one run's noise.
+- Against the baseline, B is 0.0302 nats better and C 0.0329 — and C pays 1.75×
+  B's clock for the 0.0027 it adds over B.
+- The value head, the least-trained objective, improves in every run: 0.6543 to
+  0.3126.
+
+## Files
+
+Each `docs/runs/<name>/` holds `metrics.csv` (one row per step), `train.toml`,
+`eval.txt` (the `eval` line, reproducible byte for byte) and `run.txt` (the
+command and the shell's wall clock). `curves.svg` draws the loss and the KL as
+19-step running means, one colour per run.
+
+## Reproduce
+
+```sh
+# holdout: 2,000 positions the corpora do not contain
+chess-distill generate --out data/holdout --positions 2000 --depth 10 \
+    --multipv 4 --max-plies 100 --skip-plies 8 --seed 2 --records-per-shard 2000
+
+# volume corpus: 60,000 positions at depth 8
+chess-distill generate --out data/volume --positions 60000 --depth 8 \
+    --multipv 4 --max-plies 100 --seed 3 --records-per-shard 20000
+
+# corpus72k: the 12,000 depth-10 shards plus the 60,000 depth-8 ones
+for f in data/shard-*.cdst;   do cp "$f" "data/corpus72k/base-$(basename "$f")"; done
+for f in data/volume/*.cdst;  do cp "$f" "data/corpus72k/volume-$(basename "$f")"; done
+
+# the three runs, then the scores
+chess-distill train --data data --model-config configs/model/default.toml \
+    --train-config docs/runs/a-steps/train.toml --out checkpoints/a-steps
+chess-distill train --data data/corpus72k --model-config configs/model/default.toml \
+    --train-config docs/runs/b-data/train.toml --out checkpoints/b-data
+chess-distill train --data data/corpus72k --model-config configs/model/wide.toml \
+    --train-config docs/runs/c-capacity/train.toml --out checkpoints/c-capacity
+chess-distill eval --data data/holdout --checkpoint checkpoints/b-data/final
+```
+
+## What this does not settle
+
+- One seed per run; the 0.0027-nat capacity gap is not resolvable at this size.
+- The 72,000-position corpus mixes two teacher depths: 12,000 targets at depth 10
+  and 60,000 at depth 8, so "data" here also weakens the teacher for 83% of the
+  records.
+- Capacity was widened at one fixed sample budget; a wider model trained on more
+  samples is untested, and it is the only untried combination of these three.

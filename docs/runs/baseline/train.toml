@@ -1,0 +1,8 @@
+batch_size = 32
+steps = 1200
+lr = 0.0003
+warmup_steps = 100
+weight_decay = 0.01
+log_every = 40
+save_every = 400
+device = "cpu"

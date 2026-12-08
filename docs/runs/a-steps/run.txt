@@ -1,0 +1,4 @@
+command:    chess-distill train --data data --model-config configs/model/default.toml --train-config docs/runs/a-steps/train.toml --out checkpoints/a-steps
+wall clock: 39m02s
+samples:    192000
+parameters: 821189
