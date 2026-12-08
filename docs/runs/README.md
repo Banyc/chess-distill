@@ -205,7 +205,7 @@ run-to-run scale, on the same 72,000 positions at 16 epochs. The saturation the
 step ladder showed was the schedule's, not the corpus': the parent cycle ended
 at 3e-5 and stopped improving, while a slower cycle on the same data kept going.
 The train side agrees — the last-200 training KL fell from 1.4074 to 1.2793
-while the holdout fell too, and the train-to-holdout gap widened only from 0.189
+(the 6,000-step model's window is 1.5589, for scale) while the holdout fell too, and the train-to-holdout gap widened only from 0.189
 to 0.288, so this is not overfitting yet.
 
 Next cheap step, now that the axis is open: another slow cycle on the same
