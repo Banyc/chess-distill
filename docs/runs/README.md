@@ -20,15 +20,17 @@ sample budget, one holdout, one lever per run.
 
 ## Holdout
 
-| run | change | samples | parameters | clock | loss | KL | overlap | top1 | value |
+| run | change | train samples | parameters | clock | loss | KL | overlap | top1 | value |
 |---|---|---|---|---|---|---|---|---|---|
-| baseline | — | 38,400 | 821,189 | 8m46s | 2.5851 | 1.7041 | 0.1740 | 0.3660 | 0.6543 |
-| a-steps | 5× steps | 192,000 | 821,189 | 39m02s | 2.6493 | 1.7684 | 0.1890 | 0.3640 | 0.3840 |
-| b-data | 6× corpus | 192,000 | 821,189 | 39m16s | 2.5548 | 1.6739 | 0.1894 | 0.3740 | 0.3727 |
+| baseline | — | 38,400 | 820,997 | 8m46s | 2.5851 | 1.7041 | 0.1740 | 0.3660 | 0.6543 |
+| a-steps | 5× steps | 192,000 | 820,997 | 39m02s | 2.6493 | 1.7684 | 0.1890 | 0.3640 | 0.3840 |
+| b-data | 6× corpus | 192,000 | 820,997 | 39m16s | 2.5548 | 1.6739 | 0.1894 | 0.3740 | 0.3727 |
 | c-capacity | 2.8× parameters | 192,000 | 2,278,085 | 68m36s | 2.5521 | 1.6712 | 0.1866 | 0.3755 | 0.3126 |
 
 `loss` is the policy cross entropy on the holdout; its floor there is
-`H(p) = 0.8809`, so `KL = loss - 0.8809` is the distance still open.
+`H(p) = 0.8809`, so `KL = loss - 0.8809` is the distance still open. Every row
+is scored on the same 2,000 positions; the `train samples` column counts what
+the optimizer saw, not what the eval read.
 
 ![loss and KL, running means](curves.svg)
 
@@ -39,9 +41,10 @@ Data volume is the lever.
 - **Data**: B against A, same steps and same samples, is 0.0945 nats lower
   (1.6739 against 1.7684), 5.3% of A's distance.
 - **Steps alone**: A against the 1,200-step baseline is 0.0643 nats *higher*
-  (1.7684 against 1.7041). Its training KL fell to 1.4125 while its holdout KL
-  rose, and the train-to-holdout gap widened from 0.144 to 0.356: five times the
-  steps on the same 12,000 positions fit the corpus.
+  (1.7684 against 1.7041). Its training KL over the last 200 steps fell to
+  1.4125 while its holdout KL rose, and the train-to-holdout gap widened from
+  0.144 to 0.356: five times the steps on the same 12,000 positions fit the
+  corpus.
 - **Capacity**: C against B is 0.0027 nats lower (1.6712 against 1.6739), 0.16%
   of B's distance, for 2.8× the parameters and 1.75× the clock. That is inside
   one run's noise.
@@ -55,7 +58,7 @@ Data volume is the lever.
 Each `docs/runs/<name>/` holds `metrics.csv` (one row per step), `train.toml`,
 `eval.txt` (the `eval` line, reproducible byte for byte) and `run.txt` (the
 command and the shell's wall clock). `curves.svg` draws the loss and the KL as
-19-step running means, one colour per run.
+19-step exponential running means, one colour per run.
 
 ## Reproduce
 
@@ -90,3 +93,6 @@ chess-distill eval --data data/holdout --checkpoint checkpoints/b-data/final
   records.
 - Capacity was widened at one fixed sample budget; a wider model trained on more
   samples is untested, and it is the only untried combination of these three.
+  C also halves the optimizer steps to hold samples equal (3,000 at batch 64
+  against B's 6,000 at batch 32), so B against C is not a width-only contrast;
+  a width test at B's step count would need twice the samples.
