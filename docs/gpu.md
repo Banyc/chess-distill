@@ -33,7 +33,10 @@ one seed each:
 | holdout value | 0.3727 | 0.3862 |
 
 The 0.0018-nat KL difference is run-to-run: the two runs differ only in
-backend, and no seed fixes the initialisation.
+backend, and with no seed their initialisations differ too. The GPU run
+`metrics.csv` leaves `top1` and `overlap` empty, because both need a
+per-position argmax read back from the device; the holdout line above is where
+those two numbers come from.
 
 ## Fidelity
 
