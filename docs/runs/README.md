@@ -53,6 +53,30 @@ Data volume is the lever.
 - The value head, the least-trained objective, improves in every run: 0.6543 to
   0.3126.
 
+## For future decisions
+
+The numbers to plan against, all on the same 2,000-position holdout with a floor
+of `H(p) = 0.8809`:
+
+- 12,000 positions, 1,200 steps: KL 1.7041.
+- 12,000 positions, 6,000 steps: KL 1.7684.
+- 72,000 positions, 6,000 steps: KL 1.6739.
+- 72,000 positions, 3,000 steps at 2.78× parameters: KL 1.6712.
+
+Parameters are not the binding constraint at this budget. Six times the corpus
+is worth 0.0945 nats; 2.78× the parameters is worth 0.0027, 35× less, and one
+seed per run cannot resolve the latter at all. Buying width before positions is
+the wrong order.
+
+Two numbers say the budget is still small: the best run is 1.67 nats from the
+teacher, and B has not fitted its own corpus either — its training KL is
+1.5654, 0.11 below its holdout KL and 0.68 above the floor. More steps on
+72,000 positions are untested; the only reason to expect less overfitting than
+A showed is that the corpus is six times larger.
+
+The next buys, in the order these measurements rank them: depth-10 volume, then
+a longer run on it, then capacity at that larger sample budget.
+
 ## Files
 
 Each `docs/runs/<name>/` holds `metrics.csv` (one row per step), `train.toml`,

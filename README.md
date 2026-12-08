@@ -85,6 +85,10 @@ transformer, the cross-entropy loss over each position's legal moves, a value
 head trained against the teacher's score, AdamW training with a warm-up and
 cosine schedule, checkpoint save/load, and the UCI loop.
 
+`docs/runs/` holds the measured comparison of steps, data volume and capacity:
+at 192,000 training samples, six times the corpus is worth 35× what 2.78× the
+parameters is, and the numbers to plan the next run against are recorded there.
+
 Not implemented, and not needed to reproduce the idea:
 
 - a stronger position source than random play (self-play or a PGN corpus would
