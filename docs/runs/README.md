@@ -204,9 +204,18 @@ The 24,000-step model (10.7 epochs) continued for 12,000 steps with a peak lr of
 run-to-run scale, on the same 72,000 positions at 16 epochs. The saturation the
 step ladder showed was the schedule's, not the corpus': the parent cycle ended
 at 3e-5 and stopped improving, while a slower cycle on the same data kept going.
-The train side agrees — the last-200 training KL fell from 1.4074 to 1.2793
-(the 6,000-step model's window is 1.5589, for scale) while the holdout fell too, and the train-to-holdout gap widened only from 0.189
-to 0.288, so this is not overfitting yet.
+The train side agrees. Measured the way the sections above measure it — the
+mean of the `kl` column over the final 200 steps — the parent reads 1.3916 and
+the continuation 1.2634, so the training KL fell too, and the holdout-to-training
+gap widened from 0.205 to 0.304, short of the 0.356 gap that marked A's
+overfitting. (Averaging `loss - 0.8809` instead gives 1.4074 → 1.2793, 0.016
+above the `kl` column.) The 1.5608 paired with the parent elsewhere is the
+capacity arm, not the 72k parent: it is exactly the `kl` column mean over steps
+2801-3000 of `docs/runs/c-capacity/metrics.csv`. On the 72k corpus the 6,000-step
+window is 1.5477.
+
+The same 12,000 steps took 41m49s against the parent cycle's 40m36s — 0.209
+against 0.203 s/step, 3% — so the slower schedule is not what cost time.
 
 Next cheap step, now that the axis is open: another slow cycle on the same
 corpus, and the empty cell — the 312k corpus at an equal sample budget (24,000
