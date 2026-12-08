@@ -211,19 +211,30 @@ impl Net {
     }
 }
 
-/// Trains a fresh network on the shards in `data_dir` on the GPU.
+/// Trains a network on the shards in `data_dir` on the GPU.
+///
+/// `resume` continues from a checkpoint directory instead of a fresh
+/// initialisation; Adam's moments restart, so the continuation is a warm start
+/// rather than a resumed schedule.
 pub fn train(
     data_dir: &Path,
     model_config: &ModelConfig,
     config: &TrainConfig,
     out_dir: &Path,
+    resume: Option<&Path>,
 ) -> Result<()> {
     if config.batch_size == 0 || config.steps == 0 {
         bail!("batch_size and steps must be positive");
     }
     let device = Device::vulkan(burn::tensor::DeviceKind::IntegratedGpu(0)).autodiff();
     eprintln!("device: {device:?}");
-    let mut net = Net::init(model_config.clone(), &device)?;
+    let mut net = match resume {
+        Some(dir) => {
+            eprintln!("resuming from {}", dir.display());
+            Net::load(dir, &device)?.track()
+        }
+        None => Net::init(model_config.clone(), &device)?,
+    };
     let mut moments = Moments::zeros_like(&net);
     let adam = Adam {
         lr: config.lr,
@@ -309,4 +320,40 @@ pub fn train(
 
 fn scalar(value: f32, device: &Device) -> Tensor<1> {
     Tensor::from_data(TensorData::new(vec![value], [1]), device)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Saving a network and loading it back returns the same parameters on the
+    /// same device, which is what a continuation relies on.
+    #[test]
+    fn a_checkpoint_reloads_with_the_same_parameters() {
+        let device = Device::vulkan(burn::tensor::DeviceKind::IntegratedGpu(0)).autodiff();
+        let config = ModelConfig {
+            d_model: 16,
+            n_layers: 1,
+            n_heads: 2,
+            d_ff: 32,
+        };
+        let net = Net::init(config, &device).unwrap();
+        let dir = std::env::temp_dir().join(format!("chess-distill-resume-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        net.save(&dir).unwrap();
+
+        let loaded = Net::load(&dir, &device).unwrap();
+        assert!(!loaded.value_w.is_tracked(), "a checkpoint reads untracked");
+        let loaded = loaded.track();
+        assert!(loaded.value_w.is_tracked(), "track arms the leaves");
+        let before = net.value_w.clone().to_data().try_to_vec::<f32>().unwrap();
+        let after = loaded
+            .value_w
+            .clone()
+            .to_data()
+            .try_to_vec::<f32>()
+            .unwrap();
+        assert_eq!(before, after);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

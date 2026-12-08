@@ -273,6 +273,37 @@ impl Net {
         })
     }
 
+    /// Marks every parameter as a tracked leaf.
+    ///
+    /// A checkpoint is read as plain tensors, so a continuation has to arm them
+    /// before the first backward pass; the fixed square encoding is not a
+    /// parameter and is left alone. The device must already be an autodiff
+    /// device.
+    pub fn track(mut self) -> Self {
+        self.embedding_w = self.embedding_w.require_grad();
+        self.embedding_b = self.embedding_b.require_grad();
+        self.norm_out = self.norm_out.require_grad();
+        self.destination_w = self.destination_w.require_grad();
+        self.destination_b = self.destination_b.require_grad();
+        self.promotion_w = self.promotion_w.require_grad();
+        self.promotion_b = self.promotion_b.require_grad();
+        self.value_w = self.value_w.require_grad();
+        self.value_b = self.value_b.require_grad();
+        for layer in &mut self.layers {
+            layer.norm_attention = layer.norm_attention.clone().require_grad();
+            layer.qkv_w = layer.qkv_w.clone().require_grad();
+            layer.qkv_b = layer.qkv_b.clone().require_grad();
+            layer.out_w = layer.out_w.clone().require_grad();
+            layer.out_b = layer.out_b.clone().require_grad();
+            layer.norm_ff = layer.norm_ff.clone().require_grad();
+            layer.ff_in_w = layer.ff_in_w.clone().require_grad();
+            layer.ff_in_b = layer.ff_in_b.clone().require_grad();
+            layer.ff_out_w = layer.ff_out_w.clone().require_grad();
+            layer.ff_out_b = layer.ff_out_b.clone().require_grad();
+        }
+        self
+    }
+
     /// Writes the parameters as a candle checkpoint, so the candle path can
     /// score what this one trained.
     pub fn save(&self, dir: &Path) -> Result<()> {
