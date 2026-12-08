@@ -9,8 +9,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use burn::tensor::{Device, Int, Tensor, TensorData, activation};
+use burn::tensor::{Device, Distribution, Int, Tensor, TensorData, activation};
 use candle_core::Tensor as CandleTensor;
+use candle_core::{Device as CandleDevice, Shape as CandleShape};
 
 use crate::board::MoveIndex;
 use crate::board::mv::PROMOTION_COUNT;
@@ -40,34 +41,34 @@ impl LegalLogits {
 }
 
 /// One pre-norm encoder layer.
-struct Layer {
-    norm_attention: Tensor<1>,
-    qkv_w: Tensor<2>,
-    qkv_b: Tensor<1>,
-    out_w: Tensor<2>,
-    out_b: Tensor<1>,
-    norm_ff: Tensor<1>,
-    ff_in_w: Tensor<2>,
-    ff_in_b: Tensor<1>,
-    ff_out_w: Tensor<2>,
-    ff_out_b: Tensor<1>,
+pub(crate) struct Layer {
+    pub(crate) norm_attention: Tensor<1>,
+    pub(crate) qkv_w: Tensor<2>,
+    pub(crate) qkv_b: Tensor<1>,
+    pub(crate) out_w: Tensor<2>,
+    pub(crate) out_b: Tensor<1>,
+    pub(crate) norm_ff: Tensor<1>,
+    pub(crate) ff_in_w: Tensor<2>,
+    pub(crate) ff_in_b: Tensor<1>,
+    pub(crate) ff_out_w: Tensor<2>,
+    pub(crate) ff_out_b: Tensor<1>,
 }
 
 /// The network, parameters in burn tensors on one device.
 pub struct Net {
-    config: ModelConfig,
-    embedding_w: Tensor<2>,
-    embedding_b: Tensor<1>,
-    position: Tensor<2>,
-    layers: Vec<Layer>,
-    norm_out: Tensor<1>,
-    destination_w: Tensor<2>,
-    destination_b: Tensor<1>,
-    promotion_w: Tensor<2>,
-    promotion_b: Tensor<1>,
-    value_w: Tensor<2>,
-    value_b: Tensor<1>,
-    device: Device,
+    pub(crate) config: ModelConfig,
+    pub(crate) embedding_w: Tensor<2>,
+    pub(crate) embedding_b: Tensor<1>,
+    pub(crate) position: Tensor<2>,
+    pub(crate) layers: Vec<Layer>,
+    pub(crate) norm_out: Tensor<1>,
+    pub(crate) destination_w: Tensor<2>,
+    pub(crate) destination_b: Tensor<1>,
+    pub(crate) promotion_w: Tensor<2>,
+    pub(crate) promotion_b: Tensor<1>,
+    pub(crate) value_w: Tensor<2>,
+    pub(crate) value_b: Tensor<1>,
+    pub(crate) device: Device,
 }
 
 impl Net {
@@ -217,6 +218,141 @@ impl Net {
         let out = dense(pooled, &self.value_w, &self.value_b, 1);
         Ok(out.squeeze::<1>().tanh())
     }
+}
+
+impl Net {
+    /// Fresh parameters with the candle model's initialisers: weights from
+    /// `N(0, 1/sqrt(in))`, biases zero, norms one, position `N(0, 0.02)`.
+    pub fn init(config: ModelConfig, device: &Device) -> Result<Self> {
+        config.validate()?;
+        let d = config.d_model;
+        let dense = |in_dim: usize, out_dim: usize| {
+            let std = (1.0 / in_dim as f64).sqrt();
+            (
+                Tensor::<2>::random([out_dim, in_dim], Distribution::Normal(0.0, std), device)
+                    .require_grad(),
+                Tensor::<1>::zeros([out_dim], device).require_grad(),
+            )
+        };
+        let layer = || {
+            let (qkv_w, qkv_b) = dense(d, 3 * d);
+            let (out_w, out_b) = dense(d, d);
+            let (ff_in_w, ff_in_b) = dense(d, config.d_ff);
+            let (ff_out_w, ff_out_b) = dense(config.d_ff, d);
+            Layer {
+                norm_attention: Tensor::<1>::ones([d], device).require_grad(),
+                qkv_w,
+                qkv_b,
+                out_w,
+                out_b,
+                norm_ff: Tensor::<1>::ones([d], device).require_grad(),
+                ff_in_w,
+                ff_in_b,
+                ff_out_w,
+                ff_out_b,
+            }
+        };
+        let (embedding_w, embedding_b) = dense(NUM_PLANES, d);
+        let (destination_w, destination_b) = dense(d, d);
+        let (promotion_w, promotion_b) = dense(d, PROMOTION_ROLES);
+        let (value_w, value_b) = dense(d, 1);
+        Ok(Self {
+            position: Tensor::<2>::random(
+                [BOARD_SQUARES, d],
+                Distribution::Normal(0.0, 0.02),
+                device,
+            )
+            .require_grad(),
+            layers: (0..config.n_layers).map(|_| layer()).collect(),
+            norm_out: Tensor::<1>::ones([d], device).require_grad(),
+            embedding_w,
+            embedding_b,
+            destination_w,
+            destination_b,
+            promotion_w,
+            promotion_b,
+            value_w,
+            value_b,
+            device: device.clone(),
+            config,
+        })
+    }
+
+    /// Writes the parameters as a candle checkpoint, so the candle path can
+    /// score what this one trained.
+    pub fn save(&self, dir: &Path) -> Result<()> {
+        std::fs::create_dir_all(dir)?;
+        self.config.save(&dir.join(CONFIG_FILE))?;
+        let mut map: HashMap<String, CandleTensor> = HashMap::new();
+        put(&mut map, "embedding.projection.weight", &self.embedding_w)?;
+        put(&mut map, "embedding.projection.bias", &self.embedding_b)?;
+        put(&mut map, "embedding.position", &self.position)?;
+        for (index, layer) in self.layers.iter().enumerate() {
+            let prefix = format!("encoder.layers.{index}");
+            put(
+                &mut map,
+                &format!("{prefix}.norm_attention.weight"),
+                &layer.norm_attention,
+            )?;
+            put(
+                &mut map,
+                &format!("{prefix}.attention.qkv.weight"),
+                &layer.qkv_w,
+            )?;
+            put(
+                &mut map,
+                &format!("{prefix}.attention.qkv.bias"),
+                &layer.qkv_b,
+            )?;
+            put(
+                &mut map,
+                &format!("{prefix}.attention.output.weight"),
+                &layer.out_w,
+            )?;
+            put(
+                &mut map,
+                &format!("{prefix}.attention.output.bias"),
+                &layer.out_b,
+            )?;
+            put(
+                &mut map,
+                &format!("{prefix}.norm_ff.weight"),
+                &layer.norm_ff,
+            )?;
+            put(&mut map, &format!("{prefix}.ff_in.weight"), &layer.ff_in_w)?;
+            put(&mut map, &format!("{prefix}.ff_in.bias"), &layer.ff_in_b)?;
+            put(
+                &mut map,
+                &format!("{prefix}.ff_out.weight"),
+                &layer.ff_out_w,
+            )?;
+            put(&mut map, &format!("{prefix}.ff_out.bias"), &layer.ff_out_b)?;
+        }
+        put(&mut map, "encoder.norm_out.weight", &self.norm_out)?;
+        put(&mut map, "head.destination.weight", &self.destination_w)?;
+        put(&mut map, "head.destination.bias", &self.destination_b)?;
+        put(&mut map, "head.promotion.weight", &self.promotion_w)?;
+        put(&mut map, "head.promotion.bias", &self.promotion_b)?;
+        put(&mut map, "value.weight", &self.value_w)?;
+        put(&mut map, "value.bias", &self.value_b)?;
+        candle_core::safetensors::save(&map, dir.join(WEIGHTS_FILE))?;
+        Ok(())
+    }
+}
+
+/// One parameter, as a candle tensor on the CPU.
+fn put<const D: usize>(
+    map: &mut HashMap<String, CandleTensor>,
+    name: &str,
+    tensor: &Tensor<D>,
+) -> Result<()> {
+    let data = tensor.clone().to_data().try_to_vec::<f32>()?;
+    let shape = tensor.dims();
+    map.insert(
+        name.to_string(),
+        CandleTensor::from_vec(data, CandleShape::from_dims(&shape), &CandleDevice::Cpu)?,
+    );
+    Ok(())
 }
 
 impl Layer {

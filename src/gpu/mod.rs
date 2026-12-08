@@ -6,6 +6,7 @@
 
 pub mod eval;
 pub mod model;
+pub mod train;
 
 pub use eval::score;
 pub use model::{LegalLogits, Net};

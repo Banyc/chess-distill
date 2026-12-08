@@ -29,6 +29,9 @@ enum Command {
     /// Score a checkpoint on the GPU, through burn and Vulkan.
     #[cfg(feature = "gpu")]
     EvalGpu(EvalGpuArgs),
+    /// Train on the GPU, through burn and Vulkan.
+    #[cfg(feature = "gpu")]
+    TrainGpu(TrainGpuArgs),
     /// Interpolate checkpoints that share a shape.
     Merge(MergeArgs),
     /// Serve a checkpoint over UCI.
@@ -131,6 +134,23 @@ struct MergeArgs {
 
 #[cfg(feature = "gpu")]
 #[derive(Debug, clap::Args)]
+struct TrainGpuArgs {
+    /// Directory of `.cdst` shards.
+    #[arg(long, default_value = "data")]
+    data: PathBuf,
+    /// Model shape.
+    #[arg(long, default_value = "configs/model/default.toml")]
+    model_config: PathBuf,
+    /// Training hyperparameters.
+    #[arg(long, default_value = "configs/train/default.toml")]
+    train_config: PathBuf,
+    /// Directory the checkpoints are written to.
+    #[arg(long, default_value = "checkpoints/gpu")]
+    out: PathBuf,
+}
+
+#[cfg(feature = "gpu")]
+#[derive(Debug, clap::Args)]
 struct EvalGpuArgs {
     /// Directory of `.cdst` shards to score.
     #[arg(long)]
@@ -211,6 +231,12 @@ fn main() -> Result<()> {
             )?;
             eprintln!("wrote {}", args.out.display());
             Ok(())
+        }
+        #[cfg(feature = "gpu")]
+        Command::TrainGpu(args) => {
+            let model_config = ModelConfig::load(&args.model_config)?;
+            let train_config = TrainConfig::load(&args.train_config)?;
+            chess_distill::gpu::train::train(&args.data, &model_config, &train_config, &args.out)
         }
         #[cfg(feature = "gpu")]
         Command::EvalGpu(args) => {
