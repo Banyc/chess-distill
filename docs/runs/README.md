@@ -217,10 +217,47 @@ window is 1.5477.
 The same 12,000 steps took 41m49s against the parent cycle's 40m36s — 0.209
 against 0.203 s/step, 3% — so the slower schedule is not what cost time.
 
-Next cheap step, now that the axis is open: another slow cycle on the same
-corpus, and the empty cell — the 312k corpus at an equal sample budget (24,000
-steps, 768,000 samples, 2.5 epochs, about 40 min) against 1.5963 — which tells
-whether distinct positions beat 16 epochs of repetition.
+Both questions the paragraph above left open have since been measured, in the
+next section.
+
+## Repetition and distinct positions at equal samples
+
+Two runs, one per device, executing at the same time: a fourth dose of the same
+72,000 positions on the CPU path (1e-4 → 1e-5, warmup 500, 12,000 steps) and a
+fresh 312,000-position run on the Radeon in the ladder's own cycle shape
+(6,000 + 6,000 + 12,000 steps at 3e-4 → 3e-5, warmups 500/500/1,000), each at
+batch 32:
+
+| run | corpus | samples | epochs | holdout loss | KL | overlap | top-1 | value |
+|---|---|---|---|---|---|---|---|---|
+| 24,000 steps | 72,000 | 768,000 | 10.7 | 2.4772 | 1.5963 | 0.2003 | 0.3810 | 0.7097 |
+| 36,000 steps, slow | 72,000 | 1,152,000 | 16.0 | 2.4484 | 1.5675 | 0.2054 | 0.3730 | 0.3094 |
+| 48,000 steps, slow | 72,000 | 1,536,000 | 21.3 | 2.4708 | 1.5899 | 0.2115 | 0.3810 | 0.2744 |
+| 24,000 steps | 312,000 | 768,000 | 2.5 | 2.4277 | **1.5468** | 0.1813 | 0.3990 | 0.2637 |
+
+**Repetition is exhausted.** The fourth dose took the holdout from 1.5675 to
+1.5899, 0.0224 *higher*, eleven times the 0.002 scale. The train side names the
+mechanism: the last-200 `kl` column fell again, 1.2634 → 1.1504, while the
+holdout rose, so the gap widened 0.304 → 0.440 — the model is now memorising
+the corpus rather than learning the teacher.
+
+**Distinct positions beat repetition at equal samples.** At the same 768,000
+samples the 312k run reaches 1.5468, 0.0495 below the 72k run's 1.5963 (25× the
+scale), and 0.0207 below the best 72k line at 1,152,000 samples (10×). Its train
+`kl` is *higher* than the 72k run's at the same samples — 1.4678 against 1.3916 —
+while its holdout is lower, so the train-to-holdout gap falls from 0.205 to
+0.079. That is the empty cell paying: 2.5 epochs over 312,000 distinct positions
+fit the teacher better than 16 epochs over 72,000.
+
+One trade-off is unremarked by KL: the 312k run has the lowest overlap of any
+run here, 0.1813 against 0.2054, while carrying the highest top-1, 0.3990. What
+the distribution does under a better KL but a smaller overlap of the teacher's
+mass is not settled by these numbers.
+
+The two runs shared the machine, so their clocks are wall clocks: the GPU ladder
+took 7,027 s for 24,000 steps, 0.293 s/step against the 0.209 s/step it does
+alone, and the CPU run took 86m08s for 12,000 steps, 0.431 s/step. Concurrency
+bought wall clock, not throughput.
 
 ## Files
 
