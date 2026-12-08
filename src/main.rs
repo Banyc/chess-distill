@@ -26,6 +26,9 @@ enum Command {
     Train(TrainArgs),
     /// Score a checkpoint on a directory of shards.
     Eval(EvalArgs),
+    /// Score a checkpoint on the GPU, through burn and Vulkan.
+    #[cfg(feature = "gpu")]
+    EvalGpu(EvalGpuArgs),
     /// Interpolate checkpoints that share a shape.
     Merge(MergeArgs),
     /// Serve a checkpoint over UCI.
@@ -126,6 +129,20 @@ struct MergeArgs {
     out: PathBuf,
 }
 
+#[cfg(feature = "gpu")]
+#[derive(Debug, clap::Args)]
+struct EvalGpuArgs {
+    /// Directory of `.cdst` shards to score.
+    #[arg(long)]
+    data: PathBuf,
+    /// Checkpoint directory written by `train`.
+    #[arg(long)]
+    checkpoint: PathBuf,
+    /// Samples per batch.
+    #[arg(long, default_value_t = 64)]
+    batch_size: usize,
+}
+
 #[derive(Debug, clap::Args)]
 struct PlayArgs {
     /// Checkpoint directory written by `train`.
@@ -193,6 +210,15 @@ fn main() -> Result<()> {
                 &args.out,
             )?;
             eprintln!("wrote {}", args.out.display());
+            Ok(())
+        }
+        #[cfg(feature = "gpu")]
+        Command::EvalGpu(args) => {
+            let device = burn::tensor::Device::vulkan(burn::tensor::DeviceKind::IntegratedGpu(0));
+            eprintln!("device: {device:?}");
+            let net = chess_distill::gpu::Net::load(&args.checkpoint, &device)?;
+            let summary = chess_distill::gpu::score(&net, &args.data, args.batch_size)?;
+            println!("{}", summary.line());
             Ok(())
         }
         Command::Play(args) => play::run_uci(&args.checkpoint, &args.device, args.temperature),

@@ -17,6 +17,8 @@
 pub mod board;
 pub mod data;
 pub mod encode;
+#[cfg(feature = "gpu")]
+pub mod gpu;
 pub mod model;
 pub mod play;
 pub mod plot;

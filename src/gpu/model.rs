@@ -1,0 +1,382 @@
+//! The policy network on burn's Vulkan backend.
+//!
+//! Same arithmetic as [`crate::model::PolicyNet`], written against burn's
+//! tensors so it can run on the GPU. The parameters are read from the candle
+//! checkpoint by name, which is what makes the two implementations comparable:
+//! one file, two forwards, and the holdout line has to agree.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+use burn::tensor::{Device, Int, Tensor, TensorData, activation};
+use candle_core::Tensor as CandleTensor;
+
+use crate::board::MoveIndex;
+use crate::board::mv::PROMOTION_COUNT;
+use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+use crate::model::{CONFIG_FILE, ModelConfig, WEIGHTS_FILE};
+
+/// Promotion planes besides the non-promotion plane.
+const PROMOTION_ROLES: usize = PROMOTION_COUNT - 1;
+
+/// Concatenated legal logits, one slice per position.
+#[derive(Debug)]
+pub struct LegalLogits {
+    /// One value per legal move of the batch, concatenated.
+    pub values: Tensor<1>,
+    /// Slice starts, with the total at the end.
+    pub offsets: Vec<usize>,
+}
+
+impl LegalLogits {
+    /// One position's slice.
+    pub fn position(&self, position: usize) -> Tensor<1> {
+        let start = self.offsets[position];
+        self.values
+            .clone()
+            .narrow(0, start, self.offsets[position + 1] - start)
+    }
+}
+
+/// One pre-norm encoder layer.
+struct Layer {
+    norm_attention: Tensor<1>,
+    qkv_w: Tensor<2>,
+    qkv_b: Tensor<1>,
+    out_w: Tensor<2>,
+    out_b: Tensor<1>,
+    norm_ff: Tensor<1>,
+    ff_in_w: Tensor<2>,
+    ff_in_b: Tensor<1>,
+    ff_out_w: Tensor<2>,
+    ff_out_b: Tensor<1>,
+}
+
+/// The network, parameters in burn tensors on one device.
+pub struct Net {
+    config: ModelConfig,
+    embedding_w: Tensor<2>,
+    embedding_b: Tensor<1>,
+    position: Tensor<2>,
+    layers: Vec<Layer>,
+    norm_out: Tensor<1>,
+    destination_w: Tensor<2>,
+    destination_b: Tensor<1>,
+    promotion_w: Tensor<2>,
+    promotion_b: Tensor<1>,
+    value_w: Tensor<2>,
+    value_b: Tensor<1>,
+    device: Device,
+}
+
+impl Net {
+    /// Reads a candle checkpoint into burn tensors on `device`.
+    pub fn load(dir: &Path, device: &Device) -> Result<Self> {
+        let config = ModelConfig::load(&dir.join(CONFIG_FILE))?;
+        config.validate()?;
+        let map = candle_core::safetensors::load(dir.join(WEIGHTS_FILE), &candle_core::Device::Cpu)
+            .with_context(|| format!("reading `{}`", dir.display()))?;
+        let mut layers = Vec::with_capacity(config.n_layers);
+        for index in 0..config.n_layers {
+            let prefix = format!("encoder.layers.{index}");
+            layers.push(Layer {
+                norm_attention: load(&map, &format!("{prefix}.norm_attention.weight"), device)?,
+                qkv_w: load(&map, &format!("{prefix}.attention.qkv.weight"), device)?,
+                qkv_b: load(&map, &format!("{prefix}.attention.qkv.bias"), device)?,
+                out_w: load(&map, &format!("{prefix}.attention.output.weight"), device)?,
+                out_b: load(&map, &format!("{prefix}.attention.output.bias"), device)?,
+                norm_ff: load(&map, &format!("{prefix}.norm_ff.weight"), device)?,
+                ff_in_w: load(&map, &format!("{prefix}.ff_in.weight"), device)?,
+                ff_in_b: load(&map, &format!("{prefix}.ff_in.bias"), device)?,
+                ff_out_w: load(&map, &format!("{prefix}.ff_out.weight"), device)?,
+                ff_out_b: load(&map, &format!("{prefix}.ff_out.bias"), device)?,
+            });
+        }
+        Ok(Self {
+            embedding_w: load(&map, "embedding.projection.weight", device)?,
+            embedding_b: load(&map, "embedding.projection.bias", device)?,
+            position: load(&map, "embedding.position", device)?,
+            layers,
+            norm_out: load(&map, "encoder.norm_out.weight", device)?,
+            destination_w: load(&map, "head.destination.weight", device)?,
+            destination_b: load(&map, "head.destination.bias", device)?,
+            promotion_w: load(&map, "head.promotion.weight", device)?,
+            promotion_b: load(&map, "head.promotion.bias", device)?,
+            value_w: load(&map, "value.weight", device)?,
+            value_b: load(&map, "value.bias", device)?,
+            device: device.clone(),
+            config,
+        })
+    }
+
+    /// The device the parameters live on.
+    pub fn device(&self) -> &Device {
+        &self.device
+    }
+
+    /// The shape the parameters were built for.
+    pub fn config(&self) -> &ModelConfig {
+        &self.config
+    }
+
+    /// `[batch, NUM_PLANES, 64]` to `[batch, 64, d_model]`.
+    fn encode(&self, planes: &Tensor<3>) -> Result<Tensor<3>> {
+        let dims = planes.dims();
+        let (batch, plane_count, squares) = (dims[0], dims[1], dims[2]);
+        if plane_count != NUM_PLANES || squares != BOARD_SQUARES {
+            bail!("expected planes [{batch}, {NUM_PLANES}, {BOARD_SQUARES}], got {dims:?}");
+        }
+        let d = self.config.d_model;
+        let tokens = batch * BOARD_SQUARES;
+
+        let x = planes.clone().swap_dims(1, 2).reshape([tokens, NUM_PLANES]);
+        let x =
+            dense(x, &self.embedding_w, &self.embedding_b, d).reshape([batch, BOARD_SQUARES, d]);
+        let position =
+            self.position
+                .clone()
+                .unsqueeze_dim::<3>(0)
+                .expand([batch, BOARD_SQUARES, d]);
+        let mut x = x.add(position);
+        for layer in &self.layers {
+            x = layer.forward(x, &self.config);
+        }
+        Ok(rms_norm(x, &self.norm_out, d))
+    }
+
+    /// Policy logits for exactly the moves each position lists.
+    pub fn forward_legal(
+        &self,
+        planes: &Tensor<3>,
+        legal: &[Vec<MoveIndex>],
+    ) -> Result<LegalLogits> {
+        let batch = planes.dims()[0];
+        if legal.len() != batch {
+            bail!("{} move lists for a batch of {batch}", legal.len());
+        }
+        let d = self.config.d_model;
+        let x = self.encode(planes)?;
+        let tokens = batch * BOARD_SQUARES;
+
+        let flat = x.clone().reshape([tokens, d]);
+        let destinations = dense(flat.clone(), &self.destination_w, &self.destination_b, d)
+            .reshape([batch, BOARD_SQUARES, d]);
+        let pairs = x
+            .matmul(destinations.swap_dims(1, 2))
+            .div_scalar((d as f64).sqrt());
+        let promotions = dense(flat, &self.promotion_w, &self.promotion_b, PROMOTION_ROLES)
+            .reshape([batch, BOARD_SQUARES, PROMOTION_ROLES]);
+
+        let (mut pair_index, mut promotion_index, mut promotion_keep) =
+            (Vec::new(), Vec::new(), Vec::new());
+        let mut offsets = Vec::with_capacity(batch + 1);
+        offsets.push(0usize);
+        let mut running = 0usize;
+        for (position, moves) in legal.iter().enumerate() {
+            if moves.is_empty() {
+                bail!("position {position} has no legal move");
+            }
+            for index in moves {
+                let (from, to, promotion) = unpack(*index)?;
+                pair_index.push(
+                    (position * BOARD_SQUARES * BOARD_SQUARES + from * BOARD_SQUARES + to) as i32,
+                );
+                let (column, keep) = match promotion {
+                    0 => (0, 0.0f32),
+                    role => (role - 1, 1.0f32),
+                };
+                promotion_index.push(
+                    (position * BOARD_SQUARES * PROMOTION_ROLES + from * PROMOTION_ROLES + column)
+                        as i32,
+                );
+                promotion_keep.push(keep);
+            }
+            running += moves.len();
+            offsets.push(running);
+        }
+        let _ = running;
+
+        let pairs = pairs.reshape([batch * BOARD_SQUARES * BOARD_SQUARES]);
+        let promotions = promotions.reshape([batch * BOARD_SQUARES * PROMOTION_ROLES]);
+        let base = pairs.select(0, indices(&pair_index, &self.device));
+        let extra = promotions
+            .select(0, indices(&promotion_index, &self.device))
+            .mul(scalars(&promotion_keep, &self.device));
+        Ok(LegalLogits {
+            values: base.add(extra),
+            offsets,
+        })
+    }
+
+    /// One value per position, in `[-1, 1]`.
+    pub fn forward_value(&self, planes: &Tensor<3>) -> Result<Tensor<1>> {
+        let batch = planes.dims()[0];
+        let x = self.encode(planes)?;
+        let pooled = x.mean_dim(1).reshape([batch, self.config.d_model]);
+        let out = dense(pooled, &self.value_w, &self.value_b, 1);
+        Ok(out.squeeze::<1>().tanh())
+    }
+}
+
+impl Layer {
+    fn forward(&self, x: Tensor<3>, config: &ModelConfig) -> Tensor<3> {
+        let dims = x.dims();
+        let (batch, tokens, d) = (dims[0], dims[1], dims[2]);
+        let rows = batch * tokens;
+
+        let attended = self.attention(rms_norm(x.clone(), &self.norm_attention, d), config);
+        let x = x.add(attended);
+
+        let hidden = rms_norm(x.clone(), &self.norm_ff, d).reshape([rows, d]);
+        let width = self.ff_in_w.dims()[0];
+        let hidden = activation::gelu(dense(hidden, &self.ff_in_w, &self.ff_in_b, width));
+        let hidden = dense(hidden, &self.ff_out_w, &self.ff_out_b, d).reshape([batch, tokens, d]);
+        x.add(hidden)
+    }
+
+    fn attention(&self, x: Tensor<3>, config: &ModelConfig) -> Tensor<3> {
+        let dims = x.dims();
+        let (batch, tokens, d) = (dims[0], dims[1], dims[2]);
+        let (heads, head_dim) = (config.n_heads, config.head_dim());
+        let rows = batch * tokens;
+
+        let qkv = dense(x.reshape([rows, d]), &self.qkv_w, &self.qkv_b, 3 * d)
+            .reshape([batch, tokens, 3, heads, head_dim]);
+        let split = |which: usize| {
+            qkv.clone()
+                .narrow(2, which, 1)
+                .squeeze::<4>()
+                .swap_dims(1, 2)
+        };
+        let query = split(0);
+        let key = split(1);
+        let value = split(2);
+
+        let scores = query
+            .matmul(key.swap_dims(2, 3))
+            .div_scalar((head_dim as f64).sqrt());
+        let weights = activation::softmax(scores, 3);
+        let context = weights.matmul(value).swap_dims(1, 2).reshape([rows, d]);
+        dense(context, &self.out_w, &self.out_b, d).reshape([batch, tokens, d])
+    }
+}
+
+/// Root-mean-square normalisation over the last dimension.
+fn rms_norm(x: Tensor<3>, weight: &Tensor<1>, d: usize) -> Tensor<3> {
+    let dims = x.dims();
+    let mean_square = x.clone().powf_scalar(2.0).mean_dim(2);
+    let inverse = mean_square.add_scalar(1e-5).sqrt().recip();
+    let normalized = x.mul(inverse.expand(dims));
+    let gain = weight.clone().reshape([1, 1, d]).expand(dims);
+    normalized.mul(gain)
+}
+
+/// `x Wᵀ + b`, with `x` `[rows, in]`.
+fn dense(x: Tensor<2>, weight: &Tensor<2>, bias: &Tensor<1>, out: usize) -> Tensor<2> {
+    let rows = x.dims()[0];
+    x.matmul(weight.clone().transpose())
+        .add(bias.clone().unsqueeze_dim::<2>(0).expand([rows, out]))
+}
+
+fn load<const D: usize>(
+    map: &HashMap<String, CandleTensor>,
+    name: &str,
+    device: &Device,
+) -> Result<Tensor<D>> {
+    let tensor = map
+        .get(name)
+        .with_context(|| format!("checkpoint has no `{name}`"))?;
+    let shape = tensor.dims().to_vec();
+    let data = tensor.flatten_all()?.to_vec1::<f32>()?;
+    Ok(Tensor::from_data(TensorData::new(data, shape), device))
+}
+
+fn indices(values: &[i32], device: &Device) -> Tensor<1, Int> {
+    Tensor::from_data(TensorData::new(values.to_vec(), [values.len()]), device)
+}
+
+fn scalars(values: &[f32], device: &Device) -> Tensor<1> {
+    Tensor::from_data(TensorData::new(values.to_vec(), [values.len()]), device)
+}
+
+/// `(origin, destination, promotion)` of a policy index.
+fn unpack(index: MoveIndex) -> Result<(usize, usize, usize)> {
+    let index = index as usize;
+    if index >= crate::board::POLICY_SIZE {
+        bail!("index {index} is outside the policy");
+    }
+    let promotion = index % PROMOTION_COUNT;
+    let pair = index / PROMOTION_COUNT;
+    Ok((pair / BOARD_SQUARES, pair % BOARD_SQUARES, promotion))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unpack_inverts_the_index_layout() {
+        for index in [0u16, 4, 5, 3980, 20_479] {
+            let (from, to, promotion) = unpack(index).unwrap();
+            let rebuilt = ((from * BOARD_SQUARES + to) * PROMOTION_COUNT + promotion) as u16;
+            assert_eq!(rebuilt, index);
+        }
+    }
+
+    /// A network with zero weights forwards finite logits on the GPU.
+    #[test]
+    fn a_zero_network_forwards_on_the_device() {
+        let device = Device::vulkan(burn::tensor::DeviceKind::IntegratedGpu(0));
+        let config = ModelConfig {
+            d_model: 16,
+            n_layers: 1,
+            n_heads: 2,
+            d_ff: 32,
+        };
+        let zeros = |shape: [usize; 1]| Tensor::<1>::zeros(shape, &device);
+        let zeros2 = |shape: [usize; 2]| Tensor::<2>::zeros(shape, &device);
+        let layer = Layer {
+            norm_attention: Tensor::<1>::ones([16], &device),
+            qkv_w: zeros2([48, 16]),
+            qkv_b: zeros([48]),
+            out_w: zeros2([16, 16]),
+            out_b: zeros([16]),
+            norm_ff: Tensor::<1>::ones([16], &device),
+            ff_in_w: zeros2([32, 16]),
+            ff_in_b: zeros([32]),
+            ff_out_w: zeros2([16, 32]),
+            ff_out_b: zeros([16]),
+        };
+        let net = Net {
+            embedding_w: zeros2([16, NUM_PLANES]),
+            embedding_b: zeros([16]),
+            position: zeros2([BOARD_SQUARES, 16]),
+            layers: vec![layer],
+            norm_out: Tensor::<1>::ones([16], &device),
+            destination_w: zeros2([16, 16]),
+            destination_b: zeros([16]),
+            promotion_w: zeros2([PROMOTION_ROLES, 16]),
+            promotion_b: zeros([PROMOTION_ROLES]),
+            value_w: zeros2([1, 16]),
+            value_b: zeros([1]),
+            device: device.clone(),
+            config,
+        };
+
+        let planes = Tensor::<3>::ones([2, NUM_PLANES, BOARD_SQUARES], &device);
+        let legal = vec![vec![3980u16, 0], vec![1u16, 2, 3]];
+        let logits = net.forward_legal(&planes, &legal).unwrap();
+        assert_eq!(logits.offsets, vec![0, 2, 5]);
+        let values = logits.values.to_data().try_to_vec::<f32>().unwrap();
+        assert!(values.iter().all(|value| value.is_finite()), "{values:?}");
+        let values = net
+            .forward_value(&planes)
+            .unwrap()
+            .to_data()
+            .try_to_vec::<f32>()
+            .unwrap();
+        assert_eq!(values.len(), 2);
+        assert!(values.iter().all(|value| value.is_finite()));
+    }
+}

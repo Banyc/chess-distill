@@ -7,8 +7,14 @@ description = "Chess move policy distilled from Stockfish's MultiPV distribution
 publish = false
 rust-version = "1.97"
 
+[features]
+default = []
+gpu = ["dep:burn", "dep:burn-wgpu"]
+
 [dependencies]
 anyhow = "1"
+burn = { version = "0.23.0-pre.3", features = ["autodiff", "vulkan"], optional = true }
+burn-wgpu = { version = "0.23.0-pre.3", optional = true }
 candle-core = "0.11"
 candle-nn = "0.11"
 clap = { version = "4", features = ["derive"] }
