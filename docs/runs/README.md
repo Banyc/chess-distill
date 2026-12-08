@@ -190,6 +190,29 @@ about 1.6 h. A sample-matched and cheaper version compares directly with a run
 that exists: 24,000 steps on the 312k corpus (768,000 samples, 2.5 epochs, about
 40 min) against the 24,000-step 72k run at 1.5963. Neither is run here.
 
+## Samples at a slower schedule
+
+The 24,000-step model (10.7 epochs) continued for 12,000 steps with a peak lr of
+1e-4 and a floor of 1e-5 instead of 3e-4 and 3e-5, warmup 500 of 12,000:
+
+| run | samples | epochs | holdout loss | KL | overlap | top-1 | value |
+|---|---|---|---|---|---|---|---|
+| 24,000 steps, 3e-4 → 3e-5 | 768,000 | 10.7 | 2.4772 | 1.5963 | 0.2003 | 0.3810 | 0.7097 |
+| +12,000, 1e-4 → 1e-5 | 1,152,000 | 16.0 | 2.4484 | 1.5675 | 0.2054 | 0.3730 | 0.3094 |
+
+**The sample axis still has room**: 0.0288 nats lower, fourteen times the 0.002
+run-to-run scale, on the same 72,000 positions at 16 epochs. The saturation the
+step ladder showed was the schedule's, not the corpus': the parent cycle ended
+at 3e-5 and stopped improving, while a slower cycle on the same data kept going.
+The train side agrees — the last-200 training KL fell from 1.4074 to 1.2793
+while the holdout fell too, and the train-to-holdout gap widened only from 0.189
+to 0.288, so this is not overfitting yet.
+
+Next cheap step, now that the axis is open: another slow cycle on the same
+corpus, and the empty cell — the 312k corpus at an equal sample budget (24,000
+steps, 768,000 samples, 2.5 epochs, about 40 min) against 1.5963 — which tells
+whether distinct positions beat 16 epochs of repetition.
+
 ## Files
 
 Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
