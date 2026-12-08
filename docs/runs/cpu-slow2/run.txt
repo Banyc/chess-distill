@@ -1,6 +1,12 @@
 command:    chess-distill train --data data/corpus72k --model-config configs/model/default.toml --train-config docs/runs/cpu-slow2/train.toml --out checkpoints/cpu-slow2 --resume checkpoints/gpu-slow/final
 device:     CPU, candle, 16 threads
-wall clock: 86m08s (5,168 s) = 0.431 s/step at batch 32, run alone
+wall clock: the same protocol was executed twice:
+              concurrent with the GPU ladder: 7,514 s = 0.626 s/step (23:12:55 -> 01:18:09)
+              alone: 5,168 s (86m08s) = 0.431 s/step
+            the concurrent execution ran all 12,000 steps and wrote its own final; the
+            solo execution then overwrote the same out dir, so the committed checkpoint
+            and eval.txt are the solo one's. both ran the same starting weights and the
+            same batch order.
 samples:    384000 added; 1,536,000 cumulative on 72,000 positions = 21.3 epochs
 parameters: 812805
-note:       third slow cycle; continuation of checkpoints/gpu-slow/final (16.0 epochs, holdout kl 1.5675); Adam moments restarted, fresh cosine 1e-4 -> 1e-5
+note:       fourth dose of the same corpus; continuation of checkpoints/gpu-slow/final (16.0 epochs, holdout kl 1.5675); Adam moments restarted, fresh cosine 1e-4 -> 1e-5

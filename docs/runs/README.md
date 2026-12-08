@@ -254,10 +254,15 @@ run here, 0.1813 against 0.2054, while carrying the highest top-1, 0.3990. What
 the distribution does under a better KL but a smaller overlap of the teacher's
 mass is not settled by these numbers.
 
-The two runs shared the machine, so their clocks are wall clocks: the GPU ladder
-took 7,027 s for 24,000 steps, 0.293 s/step against the 0.209 s/step it does
-alone, and the CPU run took 86m08s for 12,000 steps, 0.431 s/step. Concurrency
-bought wall clock, not throughput.
+Both runs shared the machine during the first CPU execution, and both sides lost
+speed: the GPU ladder took 7,027 s for 24,000 steps, 0.293 s/step against the
+0.209 s/step the device does alone, 40% slower; the repetition run took 7,514 s
+for 12,000 steps, 0.626 s/step against the 0.431 s/step it took when re-run
+alone, 45% slower. That repays no wall clock either: the CPU job was computed
+twice for one run's result, so the concurrent window bought nothing at all.
+The committed checkpoint and `eval.txt` are the solo execution's, because the
+second run overwrote the first one's output directory; `run.txt` records both
+clocks.
 
 ## Files
 
