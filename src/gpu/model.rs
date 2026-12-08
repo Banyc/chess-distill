@@ -16,7 +16,7 @@ use candle_core::{Device as CandleDevice, Shape as CandleShape};
 use crate::board::MoveIndex;
 use crate::board::mv::PROMOTION_COUNT;
 use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
-use crate::model::{CONFIG_FILE, ModelConfig, WEIGHTS_FILE};
+use crate::model::{CONFIG_FILE, ModelConfig, WEIGHTS_FILE, square_encoding};
 
 /// Promotion planes besides the non-promotion plane.
 const PROMOTION_ROLES: usize = PROMOTION_COUNT - 1;
@@ -97,7 +97,7 @@ impl Net {
         Ok(Self {
             embedding_w: load(&map, "embedding.projection.weight", device)?,
             embedding_b: load(&map, "embedding.projection.bias", device)?,
-            position: load(&map, "embedding.position", device)?,
+            position: encoded(device, config.d_model)?,
             layers,
             norm_out: load(&map, "encoder.norm_out.weight", device)?,
             destination_w: load(&map, "head.destination.weight", device)?,
@@ -257,12 +257,7 @@ impl Net {
         let (promotion_w, promotion_b) = dense(d, PROMOTION_ROLES);
         let (value_w, value_b) = dense(d, 1);
         Ok(Self {
-            position: Tensor::<2>::random(
-                [BOARD_SQUARES, d],
-                Distribution::Normal(0.0, 0.02),
-                device,
-            )
-            .require_grad(),
+            position: encoded(device, d)?,
             layers: (0..config.n_layers).map(|_| layer()).collect(),
             norm_out: Tensor::<1>::ones([d], device).require_grad(),
             embedding_w,
@@ -286,7 +281,6 @@ impl Net {
         let mut map: HashMap<String, CandleTensor> = HashMap::new();
         put(&mut map, "embedding.projection.weight", &self.embedding_w)?;
         put(&mut map, "embedding.projection.bias", &self.embedding_b)?;
-        put(&mut map, "embedding.position", &self.position)?;
         for (index, layer) in self.layers.iter().enumerate() {
             let prefix = format!("encoder.layers.{index}");
             put(
@@ -415,6 +409,14 @@ fn dense(x: Tensor<2>, weight: &Tensor<2>, bias: &Tensor<1>, out: usize) -> Tens
         .add(bias.clone().unsqueeze_dim::<2>(0).expand([rows, out]))
 }
 
+/// The fixed 2-D square encoding, as a burn tensor.
+fn encoded(device: &Device, d_model: usize) -> Result<Tensor<2>> {
+    Ok(Tensor::from_data(
+        TensorData::new(square_encoding(d_model), [BOARD_SQUARES, d_model]),
+        device,
+    ))
+}
+
 fn load<const D: usize>(
     map: &HashMap<String, CandleTensor>,
     name: &str,
@@ -487,7 +489,7 @@ mod tests {
         let net = Net {
             embedding_w: zeros2([16, NUM_PLANES]),
             embedding_b: zeros([16]),
-            position: zeros2([BOARD_SQUARES, 16]),
+            position: encoded(&device, 16).unwrap(),
             layers: vec![layer],
             norm_out: Tensor::<1>::ones([16], &device),
             destination_w: zeros2([16, 16]),

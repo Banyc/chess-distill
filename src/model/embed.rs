@@ -7,22 +7,30 @@ use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
 
 use super::config::ModelConfig;
 use super::dense::Dense;
+use super::position::square_encoding;
 
-/// Projects the planes of each square to `d_model` and adds a learned
-/// per-square position vector.
+/// Projects the planes of each square to `d_model` and adds the square's fixed
+/// 2-D encoding.
+///
+/// The encoding is geometry, not a parameter: [`square_encoding`] builds it from
+/// the file and the rank, so a checkpoint holds no position table.
 #[derive(Debug)]
 pub struct Embedding {
     projection: Dense,
-    position: Var,
+    position: Tensor,
     d_model: usize,
 }
 
 impl Embedding {
-    /// Creates the projection and the 64 position vectors.
+    /// Creates the projection and the 64 square encodings.
     pub fn new(config: &ModelConfig, device: &Device) -> Result<Self> {
         Ok(Self {
             projection: Dense::new(NUM_PLANES, config.d_model, device)?,
-            position: Var::randn(0f32, 0.02, (BOARD_SQUARES, config.d_model), device)?,
+            position: Tensor::from_vec(
+                square_encoding(config.d_model),
+                (BOARD_SQUARES, config.d_model),
+                device,
+            )?,
             d_model: config.d_model,
         })
     }
@@ -44,13 +52,12 @@ impl Embedding {
             .projection
             .forward(&xs)?
             .reshape((batch, BOARD_SQUARES, self.d_model))?;
-        Ok(xs.broadcast_add(self.position.as_tensor())?)
+        Ok(xs.broadcast_add(&self.position)?)
     }
 
-    /// Appends the projection and position parameters.
+    /// Appends the projection's parameters.
     pub fn named_vars(&self, prefix: &str, out: &mut Vec<(String, Var)>) {
         self.projection
             .named_vars(&format!("{prefix}.projection"), out);
-        out.push((format!("{prefix}.position"), self.position.clone()));
     }
 }

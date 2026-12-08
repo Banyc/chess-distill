@@ -55,7 +55,7 @@ are never conflated by a magnitude.
 planes [B, 26, 64]
   transpose                       → [B, 64, 26]
   dense(26 → d_model) per square  → [B, 64, d_model]
-  + position embedding [64, d_model]
+  + 2-D square encoding [64, d_model]          (fixed, no parameters)
 
 for each of n_layers:
   x = x + attention(norm(x))
@@ -80,6 +80,17 @@ Each square is one token. Attention is unconstrained over the 64 tokens: a
 position is a complete graph, and the reach of a bishop is exactly the kind of
 relation attention can express. Pre-normalisation keeps the residual stream
 unscaled so depth adds capacity without amplifying the signal.
+
+The square's identity is geometry, so it is encoded mechanically: half of
+`d_model` carries sinusoids of `file / 7` and the other half sinusoids of
+`rank / 7`, each on the transformer's `10000^(2k/n)` frequency schedule. Two axes
+rather than one index, because a linear index makes `h1` and `a2` neighbours and
+`a1` and `h8` maximally distant. Each dimension is centered on the board: its
+mean over the eight values is subtracted, so every dimension sums to zero across
+the 64 squares and the encoding says *where* a square is, never how many squares
+there are. No parameters and no checkpoint entry: the table is rebuilt from the
+square number, which is why a checkpoint now holds 8,192 fewer parameters at
+`d_model = 128`.
 
 The norm is RMSNorm: `x / sqrt(mean(x²) + ε)` scaled by a learned gain vector.
 It rescales each token to unit root-mean-square without subtracting the mean, so

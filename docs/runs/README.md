@@ -117,6 +117,24 @@ Two separate findings.
   older checkpoints erodes the gain (1.6693, 1.6849). This is the only
   interpolation that pays, and it costs one merge.
 
+## Position encoding
+
+The square's identity is a fixed 2-D sinusoid table now, not a learned
+per-square vector: half of `d_model` for the file over one period, half for the
+rank, every dimension centered so it sums to zero across the 64 squares. Same
+corpus, schedule, batch size and steps as b-data, one seed each:
+
+| square encoding | holdout loss | holdout KL | overlap | top-1 | value |
+|---|---|---|---|---|---|
+| learned table, CPU | 2.5548 | 1.6739 | 0.1894 | 0.3740 | 0.3727 |
+| learned table, GPU | 2.5566 | 1.6757 | 0.1874 | 0.3770 | 0.3862 |
+| fixed sinusoid, GPU | 2.5091 | 1.6281 | 0.1959 | 0.3730 | 0.3731 |
+
+The fixed encoding buys 0.046 nats of KL and 0.0065 of overlap, and removes
+8,192 parameters (820,997 → 812,805). Its wall clock was 16m51s against 25m23s
+for the learned GPU run; with one seed on a shared machine that difference is
+not attributable to the encoding, and no speed claim is made from it.
+
 ## Files
 
 Each `docs/runs/<name>/` holds `metrics.csv` (one row per step), `train.toml`,

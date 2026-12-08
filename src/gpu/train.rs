@@ -32,7 +32,6 @@ struct Adam {
 struct Moments {
     embedding_w: (Tensor<2>, Tensor<2>),
     embedding_b: (Tensor<1>, Tensor<1>),
-    position: (Tensor<2>, Tensor<2>),
     layers: Vec<LayerMoments>,
     norm_out: (Tensor<1>, Tensor<1>),
     destination_w: (Tensor<2>, Tensor<2>),
@@ -74,7 +73,6 @@ impl Moments {
         Self {
             embedding_w: z2(net.embedding_w.dims()),
             embedding_b: z1(net.embedding_b.dims()),
-            position: z2(net.position.dims()),
             layers: net
                 .layers
                 .iter()
@@ -160,7 +158,6 @@ impl Net {
             adam,
             step,
         )?;
-        update(&mut self.position, &mut moments.position, grads, adam, step)?;
         for (layer, moment) in self.layers.iter_mut().zip(moments.layers.iter_mut()) {
             update(
                 &mut layer.norm_attention,

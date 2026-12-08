@@ -7,10 +7,12 @@ mod embed;
 mod encoder;
 mod head;
 pub mod merge;
+pub mod position;
 mod value;
 
 pub use config::ModelConfig;
 pub use head::LegalLogits;
+pub use position::square_encoding;
 
 use std::collections::HashMap;
 use std::path::Path;
