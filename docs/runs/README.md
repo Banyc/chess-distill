@@ -165,6 +165,28 @@ checkpoint scores 2.1149 at the tip, so the comparison is historical.
 Capacity stays deferred: 2.78× the parameters did nothing at 192,000 samples and
 the corpus holds 72,000, so a width test waits for 750,000.
 
+## Data at a fixed sample budget
+
+Design A: 4.3× the positions, the same 192,000 samples (6,000 steps at batch 32),
+the sinusoid encoding on both sides:
+
+| corpus | epochs | holdout loss | KL | overlap | top-1 | value |
+|---|---|---|---|---|---|---|
+| 72,000 positions | 2.7 | 2.5091 | 1.6281 | 0.1959 | 0.3730 | 0.3731 |
+| 312,000 positions | 0.6 | 2.5368 | 1.6559 | 0.2044 | 0.3735 | 0.3733 |
+
+At a fixed sample budget, 4.3× the positions costs 0.0278 nats, fourteen times
+the 0.002 run-to-run scale, because the same 192,000 samples now cover each
+position 0.6 times instead of 2.7. The lever is positions per sample, not
+positions: the 12,000-position run at 16 epochs (1.7684, measured before the
+position encoding landed) and the 72,000-position run at 2.7 epochs bracket an
+optimum near 2–3 epochs.
+
+So a bigger corpus has to be paid for in steps. Design B, 28,000 steps at batch
+32 on the 312k corpus (896,000 samples, 2.9 epochs, about 1.6 h), is the run
+that tests fresh positions against repetition at equal epochs; it is not run
+here.
+
 ## Files
 
 Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
