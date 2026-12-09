@@ -328,6 +328,49 @@ point at parameters: the positions did, and the generation and the 552k run
 followed. The clocks: 0.217 s/step (slow cycle), 0.198 (seed 2), 0.249 (the
 wide model), 0.234 (552k), all run alone on the Radeon.
 
+## The scaling ladder
+
+Four runs on the same holdout, each gated on the previous one clearing the 0.0265
+spread. The winning configuration was then re-seeded, which raises the tolerance
+for the last comparison to **0.0389**.
+
+| run | corpus | parameters | samples | epochs | KL | overlap | top-1 | value |
+|---|---|---|---|---|---|---|---|---|
+| 552k, 42,500 steps | 552,000 | 812,805 | 1,360,000 | 2.46 | 1.4973 | 0.2068 | 0.3990 | 0.3127 |
+| 552k, +12,000 slow | 552,000 | 812,805 | 1,744,000 | 3.16 | 1.4528 | 0.2074 | 0.3985 | 0.1999 |
+| 792k, 78,000 steps | 792,000 | 812,805 | 2,496,000 | 3.15 | **1.2275** | 0.2366 | 0.4290 | 0.1938 |
+| 792k, 78,000 steps, seed 2 | 792,000 | 812,805 | 2,496,000 | 3.15 | 1.2664 | 0.2315 | 0.4315 | 0.1984 |
+| 792k, 78,000 steps, `d_model` 256 | 792,000 | 2,180,613 | 2,496,000 | 3.15 | 1.5113 | 0.1973 | 0.3940 | 0.2296 |
+
+**The 552k line was early-stopped.** One more slow cycle took it from 1.4973 to
+1.4528, 0.0445 = 1.68× the spread, with the train `kl` column falling 1.3853 →
+1.2981 as well. The gate therefore carried 3.16 epochs into the corpus phase
+rather than 2.46.
+
+**The corpus pays, and by more than the last step did.** 792,000 positions —
+240,000 new ones, seed 6, 36m08s, 71,596,933 bytes, 42 shards, 764,221 distinct
+FENs, zero FEN overlap with either holdout — reach 1.2275 against the 552k line
+at the same epoch count (1.4528): 0.2253, which is 8.5× the 0.0265 spread used to
+open the gate and 5.8× the 0.0389 the second seed later measured. One confound is
+stated rather than hidden: the 552k 3.16-epoch line is a single slow continuation
+(1e-4 → 1e-5), the 792k line is a six-cycle ladder (3e-4 → 3e-5), so part of the
+0.2253 is schedule shape, not positions.
+
+**Capacity still does not pay.** `d_model` 256 at the same budget gives
+2,180,613 parameters and 1.5113 — 0.2838 *above* its 128-wide twin, 10.7× the
+spread, and flatter still (`H(p)` 2.3740 against 2.1112). Parameters have now
+lost at 192,000, 768,000 and 2,496,000 samples.
+
+**The best line survives a second seed, with a wider spread.** A fresh 792k
+ladder lands on 1.2664 against 1.2275, so this configuration's spread is
+**0.0389** — 1.5× the 312k figure. The corpus gain is still 5.8× that spread,
+which is what makes it a result rather than a coin flip.
+
+Clocks, all alone on the Radeon: 0.220 s/step (552k slow), 0.249 (792k), 0.294
+(`d_model` 256), 0.249 (second seed). The 792k ladder's last 35,500 steps ran as
+two cycles of 18,000 and 17,500 because a single 35,500-step cycle exceeded the
+shell's four-hour window twice on this host; `run.txt` records the split.
+
 ## Files
 
 Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
