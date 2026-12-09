@@ -249,10 +249,18 @@ while its holdout is lower, so the train-to-holdout gap falls from 0.205 to
 0.079. That is the empty cell paying: 2.5 epochs over 312,000 distinct positions
 fit the teacher better than 16 epochs over 72,000.
 
-One trade-off is unremarked by KL: the 312k run has the lowest overlap of any
-run here, 0.1813 against 0.2054, while carrying the highest top-1, 0.3990. What
-the distribution does under a better KL but a smaller overlap of the teacher's
-mass is not settled by these numbers.
+The overlap column ranks differently from KL, and the detail reading says why.
+On the same holdout the 312k model is *flatter* than the 72k one — student
+entropy 2.5735 against 2.2775 nats, its largest move probability 0.3022 against
+0.3599 — while its top-1 is higher, 0.3990 against 0.3810. The teacher is broad:
+its largest move holds 0.6074 on average and `sum q^2` is 0.5181. Overlap is
+`sum p q`, so on the positions where the student's best move is the teacher's
+it comes to 0.3186 for the 312k run against 0.3603 for the 72k one: the flatter
+student spreads mass onto the teacher's tail, which is where its KL improves and
+its overlap falls. `0.3990 × 0.3186 + 0.6010 × 0.0902 = 0.1813` reproduces the
+column, and `docs/runs/gpu-312k-768k/detail.txt` holds the six means. So KL
+scores coverage of the teacher's 0.8809-nat width and overlap scores the product
+of two peaks, and the better-covered model is the one that loses the product.
 
 Both runs shared the machine during the first CPU execution, and both sides lost
 speed: the GPU ladder took 7,027 s for 24,000 steps, 0.293 s/step against the
