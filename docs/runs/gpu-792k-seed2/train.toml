@@ -1,0 +1,15 @@
+# Composite description of the six cycles; the exact sequence is in run.txt.
+# cycle 1: steps =  6000, warmup_steps =  500  (fresh)
+# cycle 2: steps =  6000, warmup_steps =  500  (resumed)
+# cycle 3: steps = 12000, warmup_steps = 1000  (resumed)
+# cycle 4: steps = 18500, warmup_steps = 1480  (resumed)
+# cycle 5: steps = 18000, warmup_steps = 1440  (resumed)
+# cycle 6: steps = 17500, warmup_steps = 1400  (resumed)
+batch_size = 32
+steps = 78000
+lr = 0.0003
+warmup_steps = 1400
+weight_decay = 0.01
+log_every = 500
+save_every = 5000
+device = "cpu"
