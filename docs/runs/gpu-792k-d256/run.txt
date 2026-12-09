@@ -1,0 +1,9 @@
+command:    six cycles at d_model 256 (model.toml) on data/corpus792k, fresh then five continuations,
+            cycle shapes identical to docs/runs/gpu-792k-2496k:
+              chess-distill train-gpu --data data/corpus792k --model-config docs/runs/gpu-792k-d256/model.toml --train-config docs/runs/gpu-792k-d256/cycleN.toml --out checkpoints/gpu-792k-d256-<steps> [--resume ...]
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
+wall clock: 1,382.7 + 1,329.7 + 3,273.1 + 5,864.4 + 5,628.6 + 5,422.7 = 22,901.2 s (381m41s) = 0.294 s/step at batch 32, run alone
+samples:    2,496,000 (78,000 steps at batch 32) on 792,000 positions = 3.15 epochs
+parameters: 2180613
+note:       the only change against docs/runs/gpu-792k-2496k is d_model 128 -> 256;
+            metrics.csv concatenates the six cycles at offsets 0 / 6,000 / 12,000 / 24,000 / 42,500 / 60,500

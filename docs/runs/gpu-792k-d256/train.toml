@@ -1,0 +1,10 @@
+# Composite description of the six cycles; the exact sequence is in run.txt.
+# cycle 1: 6000/500, 2: 6000/500, 3: 12000/1000, 4: 18500/1480, 5: 18000/1440, 6: 17500/1400
+batch_size = 32
+steps = 78000
+lr = 0.0003
+warmup_steps = 1400
+weight_decay = 0.01
+log_every = 500
+save_every = 5000
+device = "cpu"
