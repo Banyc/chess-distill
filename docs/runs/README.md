@@ -272,6 +272,50 @@ The committed checkpoint and `eval.txt` are the solo execution's, because the
 second run overwrote the first one's output directory; `run.txt` records both
 clocks.
 
+## Samples, parameters, and the bigger corpus
+
+Four runs on the same 2,000-position holdout. The second seed is what the other
+three are now read against: two fresh runs of the same 312k ladder land on
+1.5468 and 1.5733, so one seed's spread is **0.0265**, not the 0.002 this file
+used before. Every difference below is stated in that unit as well.
+
+| run | corpus | parameters | samples | epochs | loss | KL | overlap | top-1 | value |
+|---|---|---|---|---|---|---|---|---|---|
+| 312k, 24,000 steps (seed 1) | 312,000 | 812,805 | 768,000 | 2.5 | 2.4277 | 1.5468 | 0.1813 | 0.3990 | 0.2637 |
+| 312k, 24,000 steps (seed 2) | 312,000 | 812,805 | 768,000 | 2.5 | 2.4542 | 1.5733 | 0.1804 | 0.3900 | 0.2910 |
+| 312k, 24,000 steps, `d_model` 256 | 312,000 | 2,180,613 | 768,000 | 2.5 | 2.4798 | 1.5989 | 0.1769 | 0.3705 | 0.3066 |
+| 312k, 36,000 steps, slow | 312,000 | 812,805 | 1,152,000 | 3.7 | 2.3873 | 1.5064 | 0.1927 | 0.3975 | 0.2239 |
+| 552k, 42,500 steps | 552,000 | 812,805 | 1,360,000 | 2.46 | 2.3782 | **1.4973** | 0.2068 | 0.3990 | 0.3127 |
+
+**The seed spread re-scales the older claims.** Repetition's +0.0224 is 0.85×
+the new spread: the fourth dose on 72k did not improve, but it is not
+distinguishable from a second seed either, so "exhausted" should be read as
+"no longer paying", not "worse". The 312k corpus against the 72k one at equal
+samples is 0.0495, 1.87× the spread, so that verdict stands. The slow cycle's
+0.0404 is 1.52×: it pays, narrowly.
+
+**Capacity does not pay.** `d_model` 256 gives 2,180,613 parameters, 2.68× the
+812,805, on the same corpus, cycles, batch and schedule, and lands 0.0521
+*above* its 128-wide twin — 1.97× the seed spread. Its detail reading is the flattest measured — `H(p)`
+2.6008, peak 0.2975, against the 128-wide twin's 2.5735 and 0.3022 — which is
+what a wider model that has not seen enough samples looks like at 2.5 epochs.
+
+**The 552k corpus pays at equal epochs.** With 240,000 new depth-8 positions
+(seed 5, 34m12s; `data/corpus552k`, 552,000 records in 30 shards, 49,906,627
+bytes, 533,382 distinct FENs, zero FEN overlap with either holdout) and 1,360,000
+samples at 2.46 epochs, the holdout falls to 1.4973 — 0.0495 below the 312k line
+at the same epoch count (1.87× the spread) and 0.0091 below the best 312k line,
+which needed 3.7 epochs to get there. Its `detail.txt` reads like the 72k
+model (flat, `H(p)` 2.2767, peak 0.3568), and its overlap, 0.2068, is the
+highest of the five: the flatter the student, the better its KL here and the
+larger its `sum p q` — the same mechanism the previous section measured.
+
+**The gate opened.** Step 1 moved the holdout 0.0404 (1.52× the seed spread) and
+step 2 moved it the wrong way by 0.0521 (1.97×), so the two levers did not both
+point at parameters: the positions did, and the generation and the 552k run
+followed. The clocks: 0.217 s/step (slow cycle), 0.198 (seed 2), 0.249 (the
+wide model), 0.234 (552k), all run alone on the Radeon.
+
 ## Files
 
 Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
