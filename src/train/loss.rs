@@ -101,7 +101,7 @@ pub fn value_loss(predictions: &Tensor, targets: &[f32]) -> Result<Tensor> {
     Ok(predictions.broadcast_sub(&target)?.sqr()?.mean_all()?)
 }
 
-fn target_row(slice: &Tensor, target: &[f32]) -> Result<Tensor> {
+pub(crate) fn target_row(slice: &Tensor, target: &[f32]) -> Result<Tensor> {
     Ok(Tensor::from_vec(
         target.to_vec(),
         (target.len(),),

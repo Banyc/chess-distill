@@ -117,6 +117,9 @@ struct EvalArgs {
     /// `cpu`, `cuda` or `metal`.
     #[arg(long, default_value = "cpu")]
     device: String,
+    /// Also print the per-position decomposition of the overlap column.
+    #[arg(long)]
+    detail: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -227,6 +230,11 @@ fn main() -> Result<()> {
             let summary =
                 train::evaluate(&args.data, &args.checkpoint, args.batch_size, &args.device)?;
             println!("{}", summary.line());
+            if args.detail {
+                let detail =
+                    train::detail(&args.data, &args.checkpoint, args.batch_size, &args.device)?;
+                println!("{}", detail.line());
+            }
             Ok(())
         }
         Command::Merge(args) => {

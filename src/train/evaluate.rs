@@ -9,12 +9,13 @@ use std::path::Path;
 
 use anyhow::{Result, bail};
 use candle_core::Device;
+use candle_nn::ops::{log_softmax, softmax};
 
 use crate::data::Batcher;
 use crate::model::PolicyNet;
 use crate::parse_device;
 
-use super::loss::{distillation_loss, overlap_and_top1, teacher_entropy, value_loss};
+use super::loss::{distillation_loss, overlap_and_top1, target_row, teacher_entropy, value_loss};
 
 /// Per-position means over a shard directory.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,6 +44,134 @@ impl EvalSummary {
             self.positions, self.loss, self.entropy, self.kl, self.overlap, self.top1, self.value
         )
     }
+}
+
+/// Per-position decomposition of the `overlap` column.
+///
+/// `overlap` is `sum p q`, the collision probability of the student's
+/// distribution `p` and the teacher's `q`. It moves when either distribution
+/// moves, so a run that wins on KL can still lose on it. These six means say
+/// which of the two moved: `student_entropy` is `H(p)`, `p_max` and `q_max` are
+/// the two peaks, `q_square_sum` is the overlap a student identical to the
+/// teacher would reach, and the last two split the overlap by whether the
+/// student's best move is the teacher's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EvalDetail {
+    /// Mean `H(p)` of the student over its legal moves.
+    pub student_entropy: f32,
+    /// Mean largest student probability.
+    pub p_max: f32,
+    /// Mean largest teacher probability.
+    pub q_max: f32,
+    /// Mean `sum q^2`: the overlap a perfect student would reach.
+    pub q_square_sum: f32,
+    /// Mean `sum p q` over the positions whose argmax is the teacher's.
+    pub overlap_agreed: f32,
+    /// Mean `sum p q` over the positions whose argmax is not the teacher's.
+    pub overlap_disagreed: f32,
+}
+
+impl EvalDetail {
+    /// One line, so a detail reading can be diffed as a file.
+    pub fn line(&self) -> String {
+        format!(
+            "student_entropy {:.4} p_max {:.4} q_max {:.4} q_square_sum {:.4} overlap_agreed {:.4} overlap_disagreed {:.4}",
+            self.student_entropy,
+            self.p_max,
+            self.q_max,
+            self.q_square_sum,
+            self.overlap_agreed,
+            self.overlap_disagreed
+        )
+    }
+}
+
+/// Reads the `overlap` column apart on the same data `evaluate` scores.
+///
+/// The means are per position, so they compare with `EvalSummary`'s columns
+/// directly; the split means are weighted by the positions that fall on each
+/// side, so `top1 * overlap_agreed + (1 - top1) * overlap_disagreed` is the
+/// overlap `evaluate` reports.
+pub fn detail(
+    data_dir: &Path,
+    checkpoint: &Path,
+    batch_size: usize,
+    device_name: &str,
+) -> Result<EvalDetail> {
+    if batch_size == 0 {
+        bail!("batch_size must be positive");
+    }
+    let device = parse_device(device_name)?;
+    let net = PolicyNet::load(checkpoint, &device)?;
+    let mut batcher = Batcher::new(data_dir)?;
+    let (mut student_entropy, mut p_max, mut q_max, mut q_square_sum) = (0f64, 0f64, 0f64, 0f64);
+    let (mut agreed, mut agreed_count, mut disagreed, mut disagreed_count) =
+        (0f64, 0usize, 0f64, 0usize);
+    let mut positions = 0usize;
+
+    while let Some(batch) = batcher.next_batch(batch_size, &device)? {
+        let output = net.forward_all(&batch.planes, &batch.legal)?;
+        for (index, row) in batch.target.iter().enumerate() {
+            let slice = output.policy.position(index)?;
+            let target = target_row(&slice, row)?;
+            let probabilities = softmax(&slice, 0)?;
+            let log_probabilities = log_softmax(&slice, 0)?;
+            let entropy = probabilities
+                .broadcast_mul(&log_probabilities)?
+                .sum_all()?
+                .neg()?
+                .to_scalar::<f32>()?;
+            let p_best = probabilities.max(0)?.to_scalar::<f32>()?;
+            let overlap = probabilities
+                .broadcast_mul(&target)?
+                .sum_all()?
+                .to_scalar::<f32>()?;
+
+            let teacher = target.to_vec1::<f32>()?;
+            let q_best = teacher.iter().fold(0f32, |best, q| best.max(*q));
+            let q_sq: f32 = teacher.iter().map(|q| q * q).sum();
+            let student_move = slice.argmax(0)?.to_scalar::<u32>()? as usize;
+            let teacher_move = teacher
+                .iter()
+                .enumerate()
+                .max_by(|(_, a), (_, b)| a.total_cmp(b))
+                .map(|(index, _)| index)
+                .unwrap_or(0);
+
+            student_entropy += f64::from(entropy);
+            p_max += f64::from(p_best);
+            q_max += f64::from(q_best);
+            q_square_sum += f64::from(q_sq);
+            if student_move == teacher_move {
+                agreed += f64::from(overlap);
+                agreed_count += 1;
+            } else {
+                disagreed += f64::from(overlap);
+                disagreed_count += 1;
+            }
+        }
+        positions += batch.len();
+    }
+
+    if positions == 0 {
+        bail!("no usable record under `{}`", data_dir.display());
+    }
+    let mean = |total: f64| (total / positions as f64) as f32;
+    let split = |total: f64, count: usize| {
+        if count == 0 {
+            f32::NAN
+        } else {
+            (total / count as f64) as f32
+        }
+    };
+    Ok(EvalDetail {
+        student_entropy: mean(student_entropy),
+        p_max: mean(p_max),
+        q_max: mean(q_max),
+        q_square_sum: mean(q_square_sum),
+        overlap_agreed: split(agreed, agreed_count),
+        overlap_disagreed: split(disagreed, disagreed_count),
+    })
 }
 
 /// Scores `checkpoint` on every record under `data_dir`.
@@ -215,6 +344,37 @@ mod tests {
             assert!(
                 (reported - expected).abs() < 1e-6,
                 "{reported} vs {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_detail_split_reproduces_the_overlap() {
+        let (data, checkpoint) = fixture("detail");
+        let summary = evaluate(&data, &checkpoint, 2, "cpu").unwrap();
+        let detail = detail(&data, &checkpoint, 2, "cpu").unwrap();
+
+        assert!(detail.student_entropy >= 0.0);
+        for probability in [detail.p_max, detail.q_max, detail.q_square_sum] {
+            assert!(
+                (0.0..=1.0).contains(&probability),
+                "not a probability: {probability}"
+            );
+        }
+        for split in [detail.overlap_agreed, detail.overlap_disagreed] {
+            if split.is_nan() {
+                continue;
+            }
+            assert!((0.0..=1.0).contains(&split), "not an overlap: {split}");
+        }
+        if !detail.overlap_disagreed.is_nan() && !detail.overlap_agreed.is_nan() {
+            let rebuilt = summary.top1 * detail.overlap_agreed
+                + (1.0 - summary.top1) * detail.overlap_disagreed;
+            assert!(
+                (summary.overlap - rebuilt).abs() < 1e-5,
+                "{} vs {}",
+                summary.overlap,
+                rebuilt
             );
         }
     }

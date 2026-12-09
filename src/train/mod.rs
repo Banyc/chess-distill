@@ -16,7 +16,7 @@ use crate::data::Batcher;
 use crate::model::{ModelConfig, PolicyNet};
 use crate::parse_device;
 
-pub use evaluate::{EvalSummary, evaluate};
+pub use evaluate::{EvalDetail, EvalSummary, detail, evaluate};
 pub use loss::{distillation_loss, overlap_and_top1, teacher_entropy, value_loss};
 
 /// Everything a run needs besides the model shape and the data.
