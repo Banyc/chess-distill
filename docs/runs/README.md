@@ -148,16 +148,18 @@ Adam moments restarted:
 | 24,000 | 40m36s | 812,805 | 2.4772 | 1.5963 | 0.2003 | 0.3810 | 0.7097 |
 | 24,000, last two averaged | 0.02s merge, 2.38s eval | 812,805 | 2.4380 | 1.5571 | 0.2057 | 0.3810 | 0.4369 |
 
-The 0.0284-nat first continuation, fourteen times the 0.002 run-to-run scale,
+The 0.0284-nat first continuation, 1.07× the 0.0265 seed spread measured later,
 **selected the more-steps branch**: the 24,000-step row is that branch executed.
-Its own gain, 0.0034 nats and 1.7 times the scale, came with the value head
+Its own gain, 0.0034 nats, is 0.13× that spread, and it came with the value head
 degrading from 0.3512 to 0.7097, which decided against a third continuation.
-Steps saturate around 12,000 on this corpus, so the next lever is positions,
-not more of the same steps.
+Steps stop paying around 12,000 on this corpus — "saturate" is the read, and at
+0.13× it is not a measurement — so the next lever was positions, not more of the
+same steps.
 
 Averaging the last two checkpoints of the 24,000-step run beats both parents:
-1.5571 against 1.5690 and 1.5963, which is 0.0119 below the better parent, six
-times the 0.002 scale. That is the strongest paying interpolation measured here.
+1.5571 against 1.5690 and 1.5963, which is 0.0119 below the better parent — 0.45×
+the 0.0265 seed spread, so the largest interpolation gain here is not separable
+from a second seed. It is still the strongest paying interpolation measured here.
 For comparison, b-data's last-two average paid 0.0064 (1.6675 against 1.6739),
 but that pair was measured before the fixed position encoding landed and its
 checkpoint scores 2.1149 at the tip, so the comparison is historical.
@@ -175,8 +177,9 @@ the sinusoid encoding on both sides:
 | 72,000 positions | 2.7 | 2.5091 | 1.6281 | 0.1959 | 0.3730 | 0.3731 |
 | 312,000 positions | 0.6 | 2.5368 | 1.6559 | 0.2044 | 0.3735 | 0.3733 |
 
-**The data lever has saturated**: at a fixed sample budget 4.3× the positions does
-not pay, it costs 0.0278 nats, 13.9 times the 0.002 run-to-run scale.
+**The data lever has saturated**: at a fixed sample budget 4.3× the positions did
+not pay; the run landed 0.0278 nats higher, 1.05× the 0.0265 seed spread, which
+is no gain and possibly a cost.
 
 The sample count is what the larger corpus is short of, not the epoch count. On
 the fixed 72k corpus more samples kept improving the holdout — 192,000 samples
@@ -200,8 +203,9 @@ The 24,000-step model (10.7 epochs) continued for 12,000 steps with a peak lr of
 | 24,000 steps, 3e-4 → 3e-5 | 768,000 | 10.7 | 2.4772 | 1.5963 | 0.2003 | 0.3810 | 0.7097 |
 | +12,000, 1e-4 → 1e-5 | 1,152,000 | 16.0 | 2.4484 | 1.5675 | 0.2054 | 0.3730 | 0.3094 |
 
-**The sample axis still has room**: 0.0288 nats lower, fourteen times the 0.002
-run-to-run scale, on the same 72,000 positions at 16 epochs. The saturation the
+**The sample axis still has room**: 0.0288 nats lower on the same 72,000
+positions at 16 epochs — 1.09× the 0.0265 seed spread, so the read is that the
+sample axis had room, not that it had a margin. The saturation the
 step ladder showed was the schedule's, not the corpus': the parent cycle ended
 at 3e-5 and stopped improving, while a slower cycle on the same data kept going.
 The train side agrees. Measured the way the sections above measure it — the
@@ -236,14 +240,16 @@ batch 32:
 | 24,000 steps | 312,000 | 768,000 | 2.5 | 2.4277 | **1.5468** | 0.1813 | 0.3990 | 0.2637 |
 
 **Repetition is exhausted.** The fourth dose took the holdout from 1.5675 to
-1.5899, 0.0224 *higher*, eleven times the 0.002 scale. The train side names the
+1.5899, 0.0224 *higher* — 0.85× the 0.0265 seed spread, so the read is "no
+longer paying", not "worse". The train side names the
 mechanism: the last-200 `kl` column fell again, 1.2634 → 1.1504, while the
 holdout rose, so the gap widened 0.304 → 0.440 — the model is now memorising
 the corpus rather than learning the teacher.
 
 **Distinct positions beat repetition at equal samples.** At the same 768,000
-samples the 312k run reaches 1.5468, 0.0495 below the 72k run's 1.5963 (25× the
-scale), and 0.0207 below the best 72k line at 1,152,000 samples (10×). Its train
+samples the 312k run reaches 1.5468, 0.0495 below the 72k run's 1.5963 (1.87×
+the seed spread), and 0.0207 below the best 72k line at 1,152,000 samples
+(0.78×). Its train
 `kl` is *higher* than the 72k run's at the same samples — 1.4678 against 1.3916 —
 while its holdout is lower, so the train-to-holdout gap falls from 0.205 to
 0.079. That is the empty cell paying: 2.5 epochs over 312,000 distinct positions
@@ -277,7 +283,13 @@ clocks.
 Four runs on the same 2,000-position holdout. The second seed is what the other
 three are now read against: two fresh runs of the same 312k ladder land on
 1.5468 and 1.5733, so one seed's spread is **0.0265**, not the 0.002 this file
-used before. Every difference below is stated in that unit as well.
+used before. The earlier sections have been re-read in that unit; where a
+verdict rested on the old scale, the sentence now says so.
+
+**Step 1 against the 72k line at the same samples.** The same 1,152,000 samples
+on the 72k corpus score 1.5675; the 312k slow cycle scores 1.5064, 0.0611 lower —
+2.31× the seed spread — the same corpus effect the equal-768,000-sample
+comparison showed, measured again at a larger budget.
 
 | run | corpus | parameters | samples | epochs | loss | KL | overlap | top-1 | value |
 |---|---|---|---|---|---|---|---|---|---|
@@ -362,7 +374,8 @@ chess-distill eval --data data/holdout --checkpoint checkpoints/b-data/final
 
 ## What this does not settle
 
-- One seed per run; the 0.0027-nat capacity gap is not resolvable at this size.
+- One seed per run; the 0.0027-nat capacity gap sits far inside the 0.0265 seed
+  spread measured later.
 - The 72,000-position corpus mixes two teacher depths: 12,000 targets at depth 10
   and 60,000 at depth 8, so "data" here also weakens the teacher for 83% of the
   records.
