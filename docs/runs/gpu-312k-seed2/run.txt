@@ -1,0 +1,9 @@
+command:    the docs/runs/gpu-312k-768k ladder again, fresh initialisation (no --resume):
+              chess-distill train-gpu --data data/corpus312k --train-config docs/runs/gpu-312k-seed2/cycle1.toml --out checkpoints/gpu-312k-seed2-6k
+              chess-distill train-gpu --data data/corpus312k --train-config docs/runs/gpu-312k-seed2/cycle2.toml --out checkpoints/gpu-312k-seed2-12k --resume checkpoints/gpu-312k-seed2-6k/final
+              chess-distill train-gpu --data data/corpus312k --train-config docs/runs/gpu-312k-seed2/cycle3.toml --out checkpoints/gpu-312k-seed2-24k --resume checkpoints/gpu-312k-seed2-12k/final
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
+wall clock: 1,105.4 s + 1,048.4 s + 2,606.8 s = 4,760.6 s (79m21s) = 0.198 s/step at batch 32, run alone
+samples:    768000 (24,000 steps at batch 32) on 312,000 positions = 2.5 epochs
+parameters: 812805
+note:       second seed of the winning configuration; the initialisation differs by construction, so |kl - 1.5468| is the run-to-run spread
