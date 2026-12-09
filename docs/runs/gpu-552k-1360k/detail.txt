@@ -1,0 +1,2 @@
+positions 2000 loss 2.3782 entropy 0.8809 kl 1.4973 overlap 0.2068 top1 0.3990 value 0.3127
+student_entropy 2.2767 p_max 0.3568 q_max 0.6074 q_square_sum 0.5181 overlap_agreed 0.3657 overlap_disagreed 0.1013

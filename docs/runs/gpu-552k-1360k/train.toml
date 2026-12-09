@@ -1,0 +1,13 @@
+# Composite description of the four cycles; the exact sequence is in run.txt.
+# cycle 1: steps = 6000,  warmup_steps = 500   (cycle1.toml, fresh)
+# cycle 2: steps = 6000,  warmup_steps = 500   (cycle2.toml, resumed)
+# cycle 3: steps = 12000, warmup_steps = 1000  (cycle3.toml, resumed)
+# cycle 4: steps = 18500, warmup_steps = 1480  (cycle4.toml, resumed)
+batch_size = 32
+steps = 42500
+lr = 0.0003
+warmup_steps = 1480
+weight_decay = 0.01
+log_every = 500
+save_every = 5000
+device = "cpu"
