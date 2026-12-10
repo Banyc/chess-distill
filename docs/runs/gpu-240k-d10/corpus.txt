@@ -1,0 +1,10 @@
+corpus:     data/corpus240k-d10, 240,200 records in 12 shards, 21,712,327 bytes
+composition: 11 shards of data/volume7 (depth 10, seed 9, prefix v7-) + 1 shard of
+             data/volume7c (depth 10, seed 11, prefix v7c-)
+generation: chess-distill generate --out data/volume7  --positions 240000 --depth 10 --multipv 4 --max-plies 100 --seed 9  --records-per-shard 20000
+            chess-distill generate --out data/volume7c --positions   5200 --depth 10 --multipv 4 --max-plies 100 --seed 11 --records-per-shard  5200
+note:       the first generation was cut at 225,100 positions by a shell window, leaving its
+            twelfth shard truncated; that shard was dropped and replaced by the 5,200 seed-11
+            positions above rather than keeping a short corpus or a damaged shard.
+disjoint:   data/volume7c against data/holdout    -> 0 FENs
+            data/volume7c against data/holdout-d8 -> 0 FENs

@@ -1,0 +1,9 @@
+# 1: 6000/500, 2: 6000/500, 3: 12000/1000, 4: 3300/264 -> 27,300 steps = 873,600 samples
+batch_size = 32
+steps = 27300
+lr = 0.0003
+warmup_steps = 264
+weight_decay = 0.01
+log_every = 500
+save_every = 5000
+device = "cpu"
