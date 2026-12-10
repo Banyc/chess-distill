@@ -1,0 +1,11 @@
+# Composite description of the eight cycles; the exact sequence is in run.txt.
+# 1: 6000/500, 2: 6000/500, 3: 12000/1000, 4: 18500/1480, 5: 18000/1440,
+# 6: 17500/1400, 7: 28795/2304, 8: 28795/2304  -> 135,590 steps = 4,338,880 samples
+batch_size = 32
+steps = 135590
+lr = 0.0003
+warmup_steps = 2304
+weight_decay = 0.01
+log_every = 500
+save_every = 5000
+device = "cpu"
