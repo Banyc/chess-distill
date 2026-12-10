@@ -371,6 +371,43 @@ Clocks, all alone on the Radeon: 0.220 s/step (552k slow), 0.249 (792k), 0.294
 two cycles of 18,000 and 17,500 because a single 35,500-step cycle exceeded the
 shell's four-hour window twice on this host; `run.txt` records the split.
 
+## The four gates
+
+Each phase answered one question, and the second seed's 0.0389 spread is the
+tolerance throughout.
+
+| phase | question | run | result | vs reference | verdict |
+|---|---|---|---|---|---|
+| A | positions or schedule? | 552k through the 792k ladder, 2,496,000 samples | 1.2882 | +0.0607 vs 1.2275 = 1.56× | positions pay, modestly: 73% of the earlier 0.2253 was schedule |
+| B | had 792k converged? | one slow cycle, 2,880,000 samples | **1.1672** | −0.0603 vs 1.2275 = 1.55× | early-stopped; 3.64 epochs is the new best |
+| C | is depth a better currency? | 240k depth-10 against 240k depth-8, 873,600 samples | 1.5377 vs 1.5468 | 0.0091 = 0.23× | not separable; teacher depth buys nothing at this budget |
+| D | does the corpus pay past 792k? | 1.192M positions at 3.64 epochs, 4,338,880 samples | 1.1944 | +0.0272 vs 1.1672 = 0.70× | no gain; the corpus knee is at 792k for this ratio |
+
+**The confound was real and is now measured.** Re-running the 552k corpus
+through the winner's own six-cycle ladder turns the 0.2253 into 0.0607: most of
+that gain was the fresh cycle, not the extra 240,000 positions. Positions still
+pay at 1.56× the spread, so the previous section's verdict stands in direction
+and shrinks in size.
+
+**The winner had not converged.** A single slow cycle on the 792k model — the
+same test that paid 1.68× at 552k — pays 1.55× here too, so 3.15 epochs was not
+its saturation and the best line is now **1.1672** at 3.64 epochs.
+
+**Teacher depth is not the currency.** Two 240,000-position corpora, one at
+depth 10 and one at depth 8, trained on the same 873,600 samples, land 0.0091
+apart — a quarter of a seed. Whatever limits this model, it is not the teacher's
+search depth at this budget.
+
+**The corpus has passed its knee.** 1,192,000 positions at the same 3.64 epochs
+and 1.7× the samples land 0.0272 *above* the 792k line — inside the spread, but
+on the wrong side. Corpus growth bought nothing between 792,000 and 1,192,000
+positions.
+
+Clocks: 0.274 s/step (phase A), 0.229 (B), 0.183 and 0.182 (the two depth arms),
+0.234 (D). Phase D's last two cycles were re-cut into four shorter ones after
+one exceeded the shell window; `run.txt` records it and the sample count is
+unaffected unless noted.
+
 ## Files
 
 Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),

@@ -1,0 +1,123 @@
+# Attention block, one position of the batch (the batch axis is dropped).
+#
+# Axes:  x = stage in the pipeline,  y = model-width axis,  z = the 64 square
+# tokens.  64 model units on y is 0.6 world, 64 tokens on z is 1.2 world, so a
+# slab's two extents are its tensor's two extents: the x3 of qkv is a slab three
+# times deeper than the tokens, and the 8 heads are the same 128 cut into 8
+# lanes of 16 - 1.2 world in, 1.2 world out.
+#
+# Every slab is a tensor for all 64 squares; every arrow is the function between
+# two of them.  The 8 arrows out of the q slab are the split: no numbers move,
+# lane h of the 128 is simply read as head h.
+
+size w=1600 h=760
+supersample n=2
+background color=13,13,17
+camera eye=-9.8,-22.3,8.9 lookat=6.6,1.1,0.2 fov=15
+
+# ---------------------------------------------------------------- 1. planes
+grid plane=yz at=0 from=0,0 to=0.244,1.2 step=0.08 color=120,180,255 width=2
+
+# ---------------------------------------------------------------- 2. tokens
+grid plane=yz at=1.6 from=0,0 to=1.2,1.2 step=0.2 color=226,226,232 width=2
+line from=1.6,-0.04,0.525 to=1.6,0.30,0.525 color=255,235,120 width=4
+line from=1.6,0.0,0.47 to=1.6,0.0,0.58 color=255,235,120 width=4
+text at=world:1.6,-0.32,0.56 content="e4" color=255,235,120 scale=2
+
+# ------------------------------------------------------------- 3. q, k, v
+grid plane=yz at=3.2 from=0,0 to=1.2,1.2 step=0.15 color=90,200,140 width=2
+grid plane=yz at=3.2 from=1.2,0 to=2.4,1.2 step=0.2 color=245,200,90 width=2
+grid plane=yz at=3.2 from=2.4,0 to=3.6,1.2 step=0.2 color=230,120,120 width=2
+text at=world:3.2,0.1,1.30 content="q" color=90,200,140 scale=2
+text at=world:3.2,1.3,1.30 content="k" color=245,200,90 scale=2
+text at=world:3.2,2.5,1.30 content="v" color=230,120,120 scale=2
+
+# ---------------------------------- 4. the split: 8 heads, 16 wide each
+# lane h of the q slab (y = 0.15h .. +0.15) is read as head h; the picture of
+# that regrouping is head-split.scene, drawn at a scale where 16 is visible
+grid plane=yz at=5.00 from=0,0 to=0.15,1.2 step=0.15 color=190,160,255 width=2
+grid plane=yz at=5.15 from=0,0 to=0.15,1.2 step=0.15 color=190,160,255 width=2
+grid plane=yz at=5.30 from=0,0 to=0.15,1.2 step=0.15 color=190,160,255 width=2
+grid plane=yz at=5.45 from=0,0 to=0.15,1.2 step=0.15 color=190,160,255 width=2
+grid plane=yz at=5.60 from=0,0 to=0.15,1.2 step=0.15 color=190,160,255 width=2
+grid plane=yz at=5.75 from=0,0 to=0.15,1.2 step=0.15 color=190,160,255 width=2
+grid plane=yz at=5.90 from=0,0 to=0.15,1.2 step=0.15 color=190,160,255 width=2
+grid plane=yz at=6.05 from=0,0 to=0.15,1.2 step=0.15 color=190,160,255 width=2
+
+# ------------------------------------------------------------- 5. scores
+grid plane=yz at=7.20 from=0,0 to=0.6,1.2 step=0.2 color=190,160,255 width=2
+grid plane=yz at=7.37 from=0,0 to=0.6,1.2 step=0.2 color=190,160,255 width=2
+grid plane=yz at=7.54 from=0,0 to=0.6,1.2 step=0.2 color=190,160,255 width=2
+grid plane=yz at=7.71 from=0,0 to=0.6,1.2 step=0.2 color=190,160,255 width=2
+grid plane=yz at=7.88 from=0,0 to=0.6,1.2 step=0.2 color=190,160,255 width=2
+grid plane=yz at=8.05 from=0,0 to=0.6,1.2 step=0.2 color=190,160,255 width=2
+grid plane=yz at=8.22 from=0,0 to=0.6,1.2 step=0.2 color=190,160,255 width=2
+grid plane=yz at=8.39 from=0,0 to=0.6,1.2 step=0.2 color=190,160,255 width=2
+
+# ------------------------------------------ 6. contexts: 8 heads, 16 wide
+grid plane=yz at=9.50 from=0,0 to=0.15,1.2 step=0.15 color=120,220,220 width=2
+grid plane=yz at=9.65 from=0,0 to=0.15,1.2 step=0.15 color=120,220,220 width=2
+grid plane=yz at=9.80 from=0,0 to=0.15,1.2 step=0.15 color=120,220,220 width=2
+grid plane=yz at=9.95 from=0,0 to=0.15,1.2 step=0.15 color=120,220,220 width=2
+grid plane=yz at=10.10 from=0,0 to=0.15,1.2 step=0.15 color=120,220,220 width=2
+grid plane=yz at=10.25 from=0,0 to=0.15,1.2 step=0.15 color=120,220,220 width=2
+grid plane=yz at=10.40 from=0,0 to=0.15,1.2 step=0.15 color=120,220,220 width=2
+grid plane=yz at=10.55 from=0,0 to=0.15,1.2 step=0.15 color=120,220,220 width=2
+
+# ------------------------------------------------ 7. concat, 8. out + x
+grid plane=yz at=11.40 from=0,0 to=1.2,1.2 step=0.2 color=226,226,232 width=2
+grid plane=yz at=13.00 from=0,0 to=1.2,1.2 step=0.2 color=226,226,232 width=2
+
+# ------------------------------------------------------------- functions
+arrow from=0.06,0.12,0.6 to=1.54,0.6,0.6 color=150,150,170 width=3 head=0.07
+arrow from=1.66,0.6,0.6 to=3.14,1.8,0.6 color=150,150,170 width=3 head=0.07
+arrow from=5.06,0.6,0.6 to=7.14,0.3,0.6 color=150,150,170 width=3 head=0.07
+arrow from=7.90,0.3,0.6 to=9.54,0.6,0.6 color=150,150,170 width=3 head=0.07
+arrow from=9.66,0.6,0.6 to=11.34,0.6,0.6 color=150,150,170 width=3 head=0.07
+arrow from=11.46,0.6,0.6 to=12.94,0.6,0.6 color=150,150,170 width=3 head=0.07
+
+# the residual: the token as it came in is added to what attention returns
+arrow from=1.66,0.6,2.45 to=12.94,0.6,2.45 color=90,200,140 width=3 head=0.07
+
+# --------------------------------------- function labels, above the slabs
+text at=world:0.80,0.36,1.62 content="dense + pos" color=200,205,215 scale=2
+text at=world:1.95,0.65,1.62 content="qkv" color=200,205,215 scale=2
+text at=world:3.70,0.45,1.62 content="cut into 8 x 16" color=90,200,140 scale=2
+text at=world:6.37,0.19,1.62 content="q.k / 4" color=200,205,215 scale=2
+text at=world:6.10,0.19,1.95 content="64x16 . 16x64" color=190,160,255 scale=2
+text at=world:8.30,0.19,1.62 content="softmax 64" color=200,205,215 scale=2
+text at=world:10.70,0.60,1.62 content="w . v" color=200,205,215 scale=2
+text at=world:9.60,0.60,1.95 content="64x64 . 64x16" color=120,220,220 scale=2
+text at=world:12.20,0.60,1.62 content="out proj" color=200,205,215 scale=2
+text at=world:7.50,0.60,2.80 content="x, the token as it came in, added at the end" color=90,200,140 scale=2
+
+# ----------------------------------------- stage names, along the front edge
+text at=world:0,0.10,-0.60 content="planes" color=120,180,255 scale=2
+text at=world:0,0.10,-0.88 content="26x64" color=150,170,195 scale=2
+text at=world:1.6,0.10,-0.60 content="tokens" scale=2
+text at=world:1.6,0.10,-0.88 content="64x128" color=150,170,195 scale=2
+text at=world:3.2,0.10,-0.60 content="q, k, v" scale=2
+text at=world:3.2,0.10,-0.88 content="64x3x128" color=150,170,195 scale=2
+text at=world:5.0,0.10,-0.60 content="8 heads" color=190,160,255 scale=2
+text at=world:5.0,0.10,-0.88 content="8x64x16" color=150,170,195 scale=2
+text at=world:5.0,0.10,-1.16 content="16 = 128 / 8, see head-split" color=190,160,255 scale=2
+text at=world:7.80,0.10,-0.60 content="scores" color=190,160,255 scale=2
+text at=world:7.80,0.10,-0.88 content="8x64x64" color=150,170,195 scale=2
+text at=world:9.6,0.10,-0.60 content="context" color=120,220,220 scale=2
+text at=world:9.6,0.10,-0.88 content="8x64x16" color=150,170,195 scale=2
+text at=world:11.4,0.10,-0.60 content="concat" scale=2
+text at=world:11.4,0.10,-0.88 content="64x128" color=150,170,195 scale=2
+text at=world:13.0,0.10,-0.60 content="out + x" scale=2
+text at=world:13.0,0.10,-0.88 content="64x128" color=150,170,195 scale=2
+
+# ------------------------------------------------------------- reading
+text at=30,26 content="attention, one position, batch dropped" scale=3
+text at=30,58 content="x stage, y width, z all 64 squares. slab = tensor, arrow = function, yellow = the row of e4" color=150,170,195 scale=2
+
+# --------- e4's row, ticked at every stage: one token of the 64, same z
+line from=3.2,-0.04,0.525 to=3.2,0.26,0.525 color=255,235,120 width=4
+line from=5.00,-0.04,0.525 to=5.00,0.24,0.525 color=255,235,120 width=4
+line from=7.20,-0.04,0.525 to=7.20,0.30,0.525 color=255,235,120 width=4
+line from=9.50,-0.04,0.525 to=9.50,0.24,0.525 color=255,235,120 width=4
+line from=11.40,-0.04,0.525 to=11.40,0.30,0.525 color=255,235,120 width=4
+line from=13.00,-0.04,0.525 to=13.00,0.30,0.525 color=255,235,120 width=4

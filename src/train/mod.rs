@@ -37,7 +37,11 @@ pub struct TrainConfig {
     pub log_every: usize,
     /// Steps between checkpoints.
     pub save_every: usize,
-    /// `cpu`, `cuda` or `metal`.
+    /// `cpu`, `cuda` or `metal`, for the candle path only.
+    ///
+    /// `train-gpu` picks `Device::vulkan(IntegratedGpu(0))` itself and never
+    /// reads this, so a GPU run's `train.toml` carries a `cpu` here that names
+    /// nothing. The device a run actually used is in its `run.txt`.
     pub device: String,
 }
 

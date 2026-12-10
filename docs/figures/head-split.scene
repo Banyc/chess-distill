@@ -1,0 +1,127 @@
+# Where the 8 and the 16 come from: one token's 384 q, k, v numbers.
+#
+# The qkv layer is a single dense(128 -> 384), so a token leaves it with 384
+# numbers in the order which*128 + head*16 + t.  Nothing is computed to make
+# the heads: the 384-wide output is *read* as 3 roles x 8 heads x 16, and head
+# h of a role is the 16 consecutive numbers starting at 16h inside that role.
+#
+# 8 is chosen (n_heads in the model config); 16 follows (d_model / n_heads =
+# 128 / 8).  The 24 cells below are the 384 numbers of ONE token, e4.
+
+size w=1600 h=520
+supersample n=2
+background color=13,13,17
+camera center=11.5,1.5 width=30
+
+# ---------------------------------------------- the 24 cells, x = 0 .. 24
+line from=0,0 to=24,0 color=200,205,215 width=2
+line from=0,1.6 to=24,1.8 color=200,205,215 width=2
+
+line from=0,0 to=0,1.8 color=200,205,215 width=3
+line from=1,0 to=1,1.8 color=70,70,80 width=2
+line from=2,0 to=2,1.8 color=70,70,80 width=2
+line from=3,0 to=3,1.8 color=70,70,80 width=2
+line from=4,0 to=4,1.8 color=70,70,80 width=2
+line from=5,0 to=5,1.8 color=70,70,80 width=2
+line from=6,0 to=6,1.8 color=70,70,80 width=2
+line from=7,0 to=7,1.8 color=70,70,80 width=2
+line from=8,0 to=8,1.8 color=200,205,215 width=3
+line from=9,0 to=9,1.8 color=70,70,80 width=2
+line from=10,0 to=10,1.8 color=70,70,80 width=2
+line from=11,0 to=11,1.8 color=70,70,80 width=2
+line from=12,0 to=12,1.8 color=70,70,80 width=2
+line from=13,0 to=13,1.8 color=70,70,80 width=2
+line from=14,0 to=14,1.8 color=70,70,80 width=2
+line from=15,0 to=15,1.8 color=70,70,80 width=2
+line from=16,0 to=16,1.8 color=200,205,215 width=3
+line from=17,0 to=17,1.8 color=70,70,80 width=2
+line from=18,0 to=18,1.8 color=70,70,80 width=2
+line from=19,0 to=19,1.8 color=70,70,80 width=2
+line from=20,0 to=20,1.8 color=70,70,80 width=2
+line from=21,0 to=21,1.8 color=70,70,80 width=2
+line from=22,0 to=22,1.8 color=70,70,80 width=2
+line from=23,0 to=23,1.8 color=70,70,80 width=2
+line from=24,0 to=24,1.8 color=200,205,215 width=3
+
+# head index inside each cell: 0 .. 7, then 0 .. 7 again, then 0 .. 7 again
+text at=0.5,0.62 content="0" color=90,200,140 scale=2
+text at=1.5,0.62 content="1" color=90,200,140 scale=2
+text at=2.5,0.62 content="2" color=90,200,140 scale=2
+text at=3.5,0.62 content="3" color=90,200,140 scale=2
+text at=4.5,0.62 content="4" color=90,200,140 scale=2
+text at=5.5,0.62 content="5" color=90,200,140 scale=2
+text at=6.5,0.62 content="6" color=90,200,140 scale=2
+text at=7.5,0.62 content="7" color=90,200,140 scale=2
+text at=8.5,0.62 content="0" color=245,200,90 scale=2
+text at=9.5,0.62 content="1" color=245,200,90 scale=2
+text at=10.5,0.62 content="2" color=245,200,90 scale=2
+text at=11.5,0.62 content="3" color=245,200,90 scale=2
+text at=12.5,0.62 content="4" color=245,200,90 scale=2
+text at=13.5,0.62 content="5" color=245,200,90 scale=2
+text at=14.5,0.62 content="6" color=245,200,90 scale=2
+text at=15.5,0.62 content="7" color=245,200,90 scale=2
+text at=16.5,0.62 content="0" color=230,120,120 scale=2
+text at=17.5,0.62 content="1" color=230,120,120 scale=2
+text at=18.5,0.62 content="2" color=230,120,120 scale=2
+text at=19.5,0.62 content="3" color=230,120,120 scale=2
+text at=20.5,0.62 content="4" color=230,120,120 scale=2
+text at=21.5,0.62 content="5" color=230,120,120 scale=2
+text at=22.5,0.62 content="6" color=230,120,120 scale=2
+text at=23.5,0.62 content="7" color=230,120,120 scale=2
+
+# offset within the role: 16h, the first number of each cell
+text at=0.5,1.32 content="0" color=150,170,195 scale=2
+text at=1.5,1.32 content="16" color=150,170,195 scale=2
+text at=2.5,1.32 content="32" color=150,170,195 scale=2
+text at=3.5,1.32 content="48" color=150,170,195 scale=2
+text at=4.5,1.32 content="64" color=150,170,195 scale=2
+text at=5.5,1.32 content="80" color=150,170,195 scale=2
+text at=6.5,1.32 content="96" color=150,170,195 scale=2
+text at=7.5,1.32 content="112" color=150,170,195 scale=2
+text at=8.5,1.32 content="0" color=150,170,195 scale=2
+text at=9.5,1.32 content="16" color=150,170,195 scale=2
+text at=10.5,1.32 content="32" color=150,170,195 scale=2
+text at=11.5,1.32 content="48" color=150,170,195 scale=2
+text at=12.5,1.32 content="64" color=150,170,195 scale=2
+text at=13.5,1.32 content="80" color=150,170,195 scale=2
+text at=14.5,1.32 content="96" color=150,170,195 scale=2
+text at=15.5,1.32 content="112" color=150,170,195 scale=2
+text at=16.5,1.32 content="0" color=150,170,195 scale=2
+text at=17.5,1.32 content="16" color=150,170,195 scale=2
+text at=18.5,1.32 content="32" color=150,170,195 scale=2
+text at=19.5,1.32 content="48" color=150,170,195 scale=2
+text at=20.5,1.32 content="64" color=150,170,195 scale=2
+text at=21.5,1.32 content="80" color=150,170,195 scale=2
+text at=22.5,1.32 content="96" color=150,170,195 scale=2
+text at=23.5,1.32 content="112" color=150,170,195 scale=2
+
+# ---------------------------------------------- the three roles
+text at=3.0,-0.68 content="q, 128 wide" color=90,200,140 scale=3
+text at=11.0,-0.68 content="k, 128 wide" color=245,200,90 scale=3
+text at=19.0,-0.68 content="v, 128 wide" color=230,120,120 scale=3
+text at=2.5,-1.5 content="outputs 0 .. 128" color=150,170,195 scale=2
+text at=10.5,-1.5 content="outputs 128 .. 256" color=150,170,195 scale=2
+text at=18.5,-1.5 content="outputs 256 .. 384" color=150,170,195 scale=2
+
+# ---------------------------------------------- head 3, taken out
+line from=3,1.6 to=4,1.8 color=255,235,120 width=7
+line from=11,1.6 to=12,1.8 color=255,235,120 width=7
+line from=19,1.6 to=20,1.8 color=255,235,120 width=7
+
+arrow from=3.5,1.9 to=10.2,3.0 color=255,235,120 width=2 head=10
+arrow from=11.5,1.9 to=12.0,3.0 color=255,235,120 width=2 head=10
+arrow from=19.5,1.9 to=13.8,3.0 color=255,235,120 width=2 head=10
+
+line from=8.0,3.0 to=16.0,3.0 color=255,235,120 width=2
+line from=8.0,4.2 to=16.0,4.2 color=255,235,120 width=2
+line from=8.0,3.0 to=8.0,4.2 color=255,235,120 width=2
+line from=16.0,3.0 to=16.0,4.2 color=255,235,120 width=2
+text at=9.0,4.08 content="head 3" color=255,235,120 scale=3
+text at=8.8,3.58 content="q 48..64, k 176..192, v 304..320" color=255,235,120 scale=2
+
+# ---------------------------------------------- the reading
+
+
+text at=px:24,24 content="one token, 384 numbers: 3 roles x 8 heads x 16" color=226,226,232 scale=3
+text at=px:24,58 content="8 = n heads, chosen in configs/model/default.toml. 16 = d model / n heads = 128 / 8, forced by it" color=150,170,195 scale=2
+text at=px:24,84 content="the 384-wide output is read as which 128 + head 16 + t: no arithmetic makes a head" color=150,170,195 scale=2

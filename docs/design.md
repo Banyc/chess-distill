@@ -81,6 +81,17 @@ position is a complete graph, and the reach of a bishop is exactly the kind of
 relation attention can express. Pre-normalisation keeps the residual stream
 unscaled so depth adds capacity without amplifying the signal.
 
+`figures/attention-dataflow.scene` is that dataflow drawn in space for one
+position: a slab per tensor, an arrow per function, x the stage, y the width,
+z the 64 squares, and the yellow ticks the row of one square carried through.
+`m3d figures/attention-dataflow.scene` opens it; the PNG beside it is
+`m3d figures/attention-dataflow.scene -o figures/attention-dataflow.png`.
+
+`figures/head-split.scene` is the one step that is a regrouping rather than a
+computation: a token's 384 `q, k, v` numbers, 24 cells read as
+`which*128 + head*16 + t`, with head 3 taken out to show that `8` is `n_heads`
+and `16` is `d_model / n_heads`. `m2d figures/head-split.scene`.
+
 The square's identity is geometry, so it is encoded mechanically: half of
 `d_model` carries sinusoids of `file / 7` and the other half sinusoids of
 `rank / 7`, each on the transformer's `10000^(2k/n)` frequency schedule. Two axes
