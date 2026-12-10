@@ -402,6 +402,44 @@ mod tests {
     }
 
     #[test]
+    fn the_scaling_figure_puts_one_marker_per_measured_line() {
+        let points = [
+            ScalingPoint {
+                name: "a",
+                corpus: 72_000,
+                samples: 768_000.0,
+                kl: 1.5963,
+            },
+            ScalingPoint {
+                name: "b",
+                corpus: 72_000,
+                samples: 1_152_000.0,
+                kl: 1.5675,
+            },
+            ScalingPoint {
+                name: "c",
+                corpus: 312_000,
+                samples: 768_000.0,
+                kl: 1.5468,
+            },
+            ScalingPoint {
+                name: "d",
+                corpus: 312_000,
+                samples: 768_000.0,
+                kl: 1.5733,
+            },
+        ];
+        let svg = scaling_svg(&points, "holdout kl against training samples");
+        assert_eq!(svg.matches("<circle").count(), points.len() + 2);
+        // 72k spans two sample budgets and gets a trend; the 312k pair shares
+        // one, so joining it would draw a vertical line that reads as a corpus
+        // change rather than a measurement.
+        assert_eq!(svg.matches("class=\"trend\"").count(), 1);
+        assert!(svg.contains("72,000 positions"));
+        assert!(svg.contains("holdout kl"));
+    }
+
+    #[test]
     fn a_run_without_the_decomposition_has_no_kl_curve() {
         let points = points(10);
         let svg = loss_svg(
@@ -441,4 +479,199 @@ mod tests {
         assert!(svg.contains("run &lt;a&gt; &amp; b"));
         assert!(svg.contains(">a&lt;b<"));
     }
+}
+
+/// One measured holdout line in the scaling figure.
+#[derive(Debug, Clone, Copy)]
+pub struct ScalingPoint<'a> {
+    /// Legend text for the point.
+    pub name: &'a str,
+    /// Positions in the corpus the run trained on; one colour per corpus.
+    pub corpus: usize,
+    /// Training samples the run consumed, the x axis.
+    pub samples: f64,
+    /// Holdout KL, the y axis.
+    pub kl: f64,
+}
+
+/// Renders holdout KL against training samples, one colour per corpus.
+///
+/// The figure answers the question the metrics figures cannot: whether a run's
+/// holdout moved because it saw more samples or because it saw different ones.
+/// Points of one corpus are joined, so a corpus's own sample curve is visible,
+/// and the palette keys the corpus sizes in the legend.
+pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
+    assert!(!points.is_empty(), "a figure needs at least one point");
+    let mut corpora: Vec<usize> = points.iter().map(|point| point.corpus).collect();
+    corpora.sort_unstable();
+    corpora.dedup();
+    assert!(
+        corpora.len() <= COLORS.len(),
+        "too many corpora for the palette"
+    );
+
+    let (x0, x1) = (LEFT, WIDTH - RIGHT);
+    let (y0, y1) = (TOP, HEIGHT - BOTTOM);
+
+    let samples_hi = points
+        .iter()
+        .map(|point| point.samples)
+        .fold(0.0f64, f64::max)
+        .max(1.0);
+    let mut kl_lo = f64::INFINITY;
+    let mut kl_hi = f64::NEG_INFINITY;
+    for point in points {
+        kl_lo = kl_lo.min(point.kl);
+        kl_hi = kl_hi.max(point.kl);
+    }
+    let pad = ((kl_hi - kl_lo) * 0.08).max(1e-3);
+    let (kl_lo, kl_hi) = (kl_lo - pad, kl_hi + pad);
+
+    let px = |samples: f64| x0 + samples / samples_hi * (x1 - x0);
+    let py = |kl: f64| y1 - (kl - kl_lo) / (kl_hi - kl_lo) * (y1 - y0);
+
+    let mut svg = String::new();
+    let _ = write!(
+        svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">
+<style>
+.axis{{stroke:#444;stroke-width:1}}
+.grid{{stroke:#d8d8d8;stroke-width:1;stroke-dasharray:3 3}}
+.tick{{fill:#333;font-family:sans-serif;font-size:12px}}
+.label{{fill:#222;font-family:sans-serif;font-size:13px}}
+.title{{fill:#111;font-family:sans-serif;font-size:17px;font-weight:600}}
+.trend{{fill:none;stroke-width:1.2;opacity:0.75}}
+</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="title" x="{cx}" y="28" text-anchor="middle">{title}</text>
+"##,
+        cx = WIDTH / 2.0,
+        title = escape(title),
+    );
+
+    for tick in 0..=Y_TICKS {
+        let fraction = tick as f64 / Y_TICKS as f64;
+        let value = kl_lo + (kl_hi - kl_lo) * fraction;
+        let y = py(value);
+        let _ = write!(
+            svg,
+            r##"<line class="grid" x1="{x0}" y1="{y:.1}" x2="{x1}" y2="{y:.1}"/>
+<text class="tick" x="{tx}" y="{ty:.1}" text-anchor="end">{value:.3}</text>
+"##,
+            x0 = x0,
+            x1 = x1,
+            tx = x0 - 8.0,
+            ty = y + 4.0,
+            value = value,
+        );
+    }
+
+    for tick in 0..=X_TICKS {
+        let fraction = tick as f64 / X_TICKS as f64;
+        let value = samples_hi * fraction;
+        let x = px(value);
+        let _ = write!(
+            svg,
+            r##"<line class="grid" x1="{x:.1}" y1="{y0}" x2="{x:.1}" y2="{y1}"/>
+<text class="tick" x="{x:.1}" y="{ty:.1}" text-anchor="middle">{label}</text>
+"##,
+            y0 = y0,
+            y1 = y1,
+            ty = y1 + 20.0,
+            label = if value >= 1000.0 {
+                format!("{:.0}k", value / 1000.0)
+            } else {
+                format!("{value:.0}")
+            },
+        );
+    }
+
+    for (index, corpus) in corpora.iter().enumerate() {
+        let color = COLORS[index];
+        let mut group: Vec<&ScalingPoint<'_>> = points
+            .iter()
+            .filter(|point| point.corpus == *corpus)
+            .collect();
+        group.sort_by(|a, b| a.samples.total_cmp(&b.samples));
+        // Points at the same sample budget are a cluster, not a trend: joining
+        // them would draw a vertical line that reads as if the corpus changed.
+        let mut trend = String::new();
+        let mut connected = 0usize;
+        let mut last_samples = f64::NEG_INFINITY;
+        for point in &group {
+            if point.samples <= last_samples {
+                continue;
+            }
+            let prefix = if connected == 0 { "" } else { " " };
+            let _ = write!(
+                trend,
+                "{prefix}{:.1},{:.1}",
+                px(point.samples),
+                py(point.kl)
+            );
+            connected += 1;
+            last_samples = point.samples;
+        }
+        if connected > 1 {
+            let _ = writeln!(
+                svg,
+                "<polyline class=\"trend\" stroke=\"{color}\" points=\"{trend}\"/>"
+            );
+        }
+        for point in &group {
+            let _ = writeln!(
+                svg,
+                r##"<circle cx="{x:.1}" cy="{y:.1}" r="3.5" fill="{color}"/>"##,
+                x = px(point.samples),
+                y = py(point.kl),
+            );
+        }
+    }
+
+    for (index, corpus) in corpora.iter().enumerate() {
+        let legend_y = y0 + 16.0 + index as f64 * 18.0;
+        let label = format!("{} positions", thousands(*corpus));
+        let _ = write!(
+            svg,
+            r##"<circle cx="{swatch}" cy="{legend_y}" r="3.5" fill="{color}"/>
+<text class="tick" x="{legend_text}" y="{legend_text_y}">{label}</text>
+"##,
+            swatch = x1 - 218.0,
+            legend_y = legend_y,
+            legend_text = x1 - 206.0,
+            legend_text_y = legend_y + 4.0,
+            color = COLORS[index],
+            label = label,
+        );
+    }
+
+    let _ = write!(
+        svg,
+        r##"<line class="axis" x1="{x0}" y1="{y1}" x2="{x1}" y2="{y1}"/>
+<line class="axis" x1="{x0}" y1="{y0}" x2="{x0}" y2="{y1}"/>
+<text class="label" x="{xmid:.1}" y="{yaxis:.1}" text-anchor="middle">training samples</text>
+<text class="label" transform="translate(26,{ymid:.1}) rotate(-90)" text-anchor="middle">holdout kl</text>
+</svg>
+"##,
+        x0 = x0,
+        x1 = x1,
+        y0 = y0,
+        y1 = y1,
+        xmid = (x0 + x1) / 2.0,
+        ymid = (y0 + y1) / 2.0,
+        yaxis = HEIGHT - 20.0,
+    );
+    svg
+}
+
+fn thousands(value: usize) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (index, ch) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
 }

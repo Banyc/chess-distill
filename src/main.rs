@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use chess_distill::data::GenerateConfig;
 use chess_distill::model::ModelConfig;
 use chess_distill::teacher::TeacherParams;
@@ -189,11 +189,63 @@ struct PlayArgs {
 #[derive(Debug, clap::Args)]
 struct PlotArgs {
     /// Run directory: the `--out` passed to `train`. Repeat to compare runs.
-    #[arg(long, required = true)]
+    #[arg(long, num_args = 1..)]
     run: Vec<PathBuf>,
-    /// Output SVG; defaults to `<first run>/loss.svg`.
+    /// Scaling table (`run,corpus,samples,...`); draws holdout kl against
+    /// samples instead of a run history.
+    #[arg(long)]
+    scaling: Option<PathBuf>,
+    /// Output SVG; defaults to `<first run>/loss.svg` or the table's stem.
     #[arg(long)]
     out: Option<PathBuf>,
+}
+
+/// One row of the scaling table.
+struct ScalingRow {
+    name: String,
+    corpus: usize,
+    samples: f64,
+    kl: f64,
+}
+
+/// Reads `run,corpus,samples,epochs,kl,...`, skipping the header and comments.
+fn read_scaling(path: &std::path::Path) -> Result<Vec<ScalingRow>> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading `{}`", path.display()))?;
+    let mut rows = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("run,") {
+            continue;
+        }
+        let fields: Vec<&str> = line.split(',').map(str::trim).collect();
+        if fields.len() < 5 {
+            bail!(
+                "`{}` line {}: expected run,corpus,samples,epochs,kl",
+                path.display(),
+                index + 1
+            );
+        }
+        let number = |field: &str, what: &str| -> Result<f64> {
+            field.parse::<f64>().with_context(|| {
+                format!(
+                    "`{}` line {}: `{what}` is not a number",
+                    path.display(),
+                    index + 1
+                )
+            })
+        };
+        rows.push(ScalingRow {
+            name: fields[0].to_string(),
+            corpus: number(fields[1], "corpus")? as usize,
+            samples: number(fields[2], "samples")?,
+            kl: number(fields[4], "kl")?,
+        });
+    }
+    if rows.is_empty() {
+        bail!("`{}` has no rows", path.display());
+    }
+    Ok(rows)
 }
 
 fn main() -> Result<()> {
@@ -275,6 +327,29 @@ fn main() -> Result<()> {
         }
         Command::Play(args) => play::run_uci(&args.checkpoint, &args.device, args.temperature),
         Command::Plot(args) => {
+            if let Some(table) = &args.scaling {
+                let rows = read_scaling(table)?;
+                let points: Vec<plot::ScalingPoint<'_>> = rows
+                    .iter()
+                    .map(|row| plot::ScalingPoint {
+                        name: &row.name,
+                        corpus: row.corpus,
+                        samples: row.samples,
+                        kl: row.kl,
+                    })
+                    .collect();
+                let out = args
+                    .out
+                    .clone()
+                    .unwrap_or_else(|| table.with_extension("svg"));
+                std::fs::write(
+                    &out,
+                    plot::scaling_svg(&points, "holdout kl against training samples"),
+                )
+                .with_context(|| format!("writing `{}`", out.display()))?;
+                eprintln!("wrote {} ({} points)", out.display(), points.len());
+                return Ok(());
+            }
             let mut histories = Vec::with_capacity(args.run.len());
             for dir in &args.run {
                 let points = metrics::read(dir)?;
