@@ -379,7 +379,10 @@ Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
 count). `gpu-sinusoids-24k-avg/` trains nothing, so it holds `eval.txt`,
 `parents.txt` with both parents' lines, and `run.txt` for the merge.
 `curves.svg` draws the loss and the KL as 19-step exponential running means, one
-colour per run.
+colour per run. `curves-792k.svg` is that figure for the 792k ladder alone,
+`curves-ladder.svg` puts the four ladder runs on one, and `curves-scaling.svg`
+draws holdout KL against training samples — one colour per corpus, straight from
+`ladder.csv` — which is the figure that shows a corpus paying at equal samples.
 
 ## Reproduce
 
@@ -413,6 +416,13 @@ chess-distill train --data data/corpus72k --model-config configs/model/default.t
 chess-distill train --data data/corpus72k --model-config configs/model/wide.toml \
     --train-config docs/runs/c-capacity/train.toml --out checkpoints/c-capacity
 chess-distill eval --data data/holdout --checkpoint checkpoints/b-data/final
+
+# figures: one run's history, the ladder comparison, and the scaling curve
+chess-distill plot --run docs/runs/gpu-792k-2496k --out docs/runs/curves-792k.svg
+chess-distill plot --run docs/runs/gpu-552k-slow --run docs/runs/gpu-792k-2496k \
+    --run docs/runs/gpu-792k-d256 --run docs/runs/gpu-792k-seed2 \
+    --out docs/runs/curves-ladder.svg
+chess-distill plot --scaling docs/runs/ladder.csv --out docs/runs/curves-scaling.svg
 ```
 
 ## What this does not settle
