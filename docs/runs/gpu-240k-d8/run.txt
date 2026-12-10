@@ -1,0 +1,6 @@
+command:    four cycles on data/volume4 (240,000 depth-8 positions, seed 4), fresh then three continuations
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
+wall clock: 1,016.0 + 1,015.0 + 2,429.4 + 515.6 = 4,976.0 s (82m56s) = 0.182 s/step at batch 32, run alone
+samples:    873,600 (27,300 steps) on 240,000 positions = 3.64 epochs
+parameters: 812805
+note:       depth arm 2; teacher depth 8, the same positions-per-sample budget as the depth-10 arm
