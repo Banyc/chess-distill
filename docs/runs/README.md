@@ -446,7 +446,9 @@ Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
 `run.txt` (the command, the device, the shell's wall clock and the parameter
 count). `72k-ladder-768k-avg/` trains nothing, so it holds `eval.txt`,
 `parents.txt` with both parents' lines, and `run.txt` for the merge.
-`NAMING.md` gives the naming scheme for both trees — `corpus-<positions>` and
+`abandoned.md` keeps the last numbers of runs whose checkpoints could not be
+salvaged, so nothing was deleted without a trace. `NAMING.md` gives the naming
+scheme for both trees — `corpus-<positions>` and
 `vol-<depth>-<positions>-s<seed>` under `data/`, `<corpus>-<protocol>-<samples>`
 under `docs/runs/` and `checkpoints/` — together with the table that maps the
 pre-rename directories onto it.
