@@ -12,9 +12,26 @@ use candle_core::{Device, Var};
 use candle_nn::optim::{AdamW, Optimizer, ParamsAdamW};
 use serde::{Deserialize, Serialize};
 
-use crate::data::Batcher;
-use crate::model::{ModelConfig, PolicyNet};
+use crate::data::{Batch, Batcher};
+use crate::model::{ModelConfig, Output, PolicyNet};
 use crate::parse_device;
+
+/// One forward for a batch: plain, or one ply of lookahead when the model's
+/// shape asks for it.
+///
+/// The lookahead lives in the model config rather than the train config because
+/// it changes the forward pass and therefore belongs to the checkpoint.
+pub fn forward(net: &PolicyNet, batch: &Batch) -> Result<Output> {
+    match net.config().lookahead {
+        Some(candidates) => net.forward_with_lookahead(
+            &batch.planes,
+            &batch.legal,
+            &batch.positions,
+            candidates,
+        ),
+        None => net.forward_all(&batch.planes, &batch.legal),
+    }
+}
 
 pub use evaluate::{EvalDetail, EvalSummary, detail, evaluate};
 pub use loss::{distillation_loss, overlap_and_top1, teacher_entropy, value_loss};
@@ -113,7 +130,7 @@ pub fn train(
         let lr = schedule::learning_rate(config, step);
         optimizer.set_learning_rate(lr);
 
-        let output = net.forward_all(&batch.planes, &batch.legal)?;
+        let output = forward(&net, &batch)?;
         let policy = distillation_loss(&output.policy, &batch.target)?;
         let value = value_loss(&output.value, &batch.value)?;
         let loss_value = policy.to_scalar::<f32>()?;
@@ -174,6 +191,7 @@ mod tests {
                 n_layers: 1,
                 n_heads: 2,
                 d_ff: 32,
+                lookahead: None,
             },
             &device,
         )
@@ -211,6 +229,7 @@ mod tests {
             n_layers: 1,
             n_heads: 2,
             d_ff: 32,
+            lookahead: None,
         };
         let dir =
             std::env::temp_dir().join(format!("chess-distill-cpu-resume-{}", std::process::id()));
@@ -254,6 +273,7 @@ mod tests {
             n_layers: 1,
             n_heads: 2,
             d_ff: 32,
+            lookahead: None,
         };
         let net = PolicyNet::new(model_config, &device).unwrap();
         let vars: Vec<Var> = net.named_vars().into_iter().map(|(_, var)| var).collect();

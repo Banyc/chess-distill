@@ -17,6 +17,15 @@ pub struct ModelConfig {
     pub n_heads: usize,
     /// Hidden width of each layer's feed-forward network.
     pub d_ff: usize,
+    /// Candidates to rescore with one ply of lookahead; absent means off.
+    ///
+    /// A candidate's score is the value of the position it leads to, from the
+    /// same trunk, so lookahead adds no parameters. It belongs to the shape
+    /// rather than to the run: a checkpoint trained with lookahead is scored
+    /// and played with it, which is why it lives here and not in the train
+    /// config.
+    #[serde(default)]
+    pub lookahead: Option<usize>,
 }
 
 impl ModelConfig {
@@ -31,6 +40,11 @@ impl ModelConfig {
                 self.d_model,
                 self.n_heads
             );
+        }
+        if let Some(candidates) = self.lookahead {
+            if candidates == 0 {
+                bail!("lookahead must score at least one candidate, not zero");
+            }
         }
         Ok(())
     }

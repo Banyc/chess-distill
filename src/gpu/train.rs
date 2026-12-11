@@ -281,8 +281,7 @@ pub fn train(
             ),
             &device,
         );
-        let logits = net.forward_legal(&planes, &batch.legal)?;
-        let values = net.forward_value(&planes)?;
+        let (logits, values) = net.forward_batch(&planes, &batch.legal, &batch.positions)?;
 
         let mut policy = scalar(0.0, &device);
         for (position, row) in batch.target.iter().enumerate() {
@@ -350,6 +349,7 @@ mod tests {
             n_layers: 1,
             n_heads: 2,
             d_ff: 32,
+            lookahead: None,
         };
         let net = Net::init(config, &device).unwrap();
         let dir = std::env::temp_dir().join(format!("chess-distill-resume-{}", std::process::id()));

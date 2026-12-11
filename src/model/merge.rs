@@ -126,6 +126,7 @@ mod tests {
             n_layers: 1,
             n_heads: 2,
             d_ff: 32,
+            lookahead: None,
         }
     }
 

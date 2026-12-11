@@ -13,10 +13,18 @@ use burn::tensor::{Device, Distribution, Int, Tensor, TensorData, activation};
 use candle_core::Tensor as CandleTensor;
 use candle_core::{Device as CandleDevice, Shape as CandleShape};
 
+use burn::tensor::IndexingUpdateOp;
+
 use crate::board::MoveIndex;
+use crate::board::Position;
 use crate::board::mv::PROMOTION_COUNT;
-use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+use crate::board::mv::index as move_index;
+use crate::board::position::legal_moves;
+use crate::encode::encode;
+use crate::encode::planes::{BOARD_SQUARES, ENCODED_SIZE, NUM_PLANES};
+use crate::model::lookahead::LOOKAHEAD_SCALE;
 use crate::model::{CONFIG_FILE, ModelConfig, WEIGHTS_FILE, square_encoding};
+use shakmaty::Position as _;
 
 /// Promotion planes besides the non-promotion plane.
 const PROMOTION_ROLES: usize = PROMOTION_COUNT - 1;
@@ -156,14 +164,121 @@ impl Net {
         if legal.len() != batch {
             bail!("{} move lists for a batch of {batch}", legal.len());
         }
-        let d = self.config.d_model;
         let x = self.encode(planes)?;
+        self.policy_from(&x, legal)
+    }
+
+    /// Policy and value with one ply of lookahead over the top `candidates`
+    /// moves of each position.
+    ///
+    /// The same rule as [`crate::model::PolicyNet::forward_with_lookahead`]: a
+    /// move is scored by the value of the position it leads to, read from the
+    /// same trunk and negated, because the child is scored for the opponent.
+    pub fn forward_with_lookahead(
+        &self,
+        planes: &Tensor<3>,
+        legal: &[Vec<MoveIndex>],
+        positions: &[Position],
+        candidates: usize,
+    ) -> Result<(LegalLogits, Tensor<1>)> {
+        if candidates == 0 {
+            bail!("lookahead must score at least one candidate, not zero");
+        }
+        let batch = planes.dims()[0];
+        if positions.len() != batch || legal.len() != batch {
+            bail!(
+                "lookahead needs one position and one move list per row: {batch} rows, \
+                 {} positions, {} move lists",
+                positions.len(),
+                legal.len()
+            );
+        }
+
+        let x = self.encode(planes)?;
+        let policy = self.policy_from(&x, legal)?;
+        let value = self.value_from(&x)?;
+
+        let mut picks: Vec<i32> = Vec::new();
+        let mut child_planes: Vec<f32> = Vec::new();
+        for (row, position) in positions.iter().enumerate() {
+            let logits = policy.position(row).to_data().try_to_vec::<f32>()?;
+            if logits.len() != legal[row].len() {
+                bail!(
+                    "row {row} has {} logits and {} legal moves",
+                    logits.len(),
+                    legal[row].len()
+                );
+            }
+            let moves = legal_moves(position);
+            let mut order: Vec<usize> = (0..logits.len()).collect();
+            order.sort_by(|a, b| logits[*b].total_cmp(&logits[*a]));
+            for slot in order.into_iter().take(candidates) {
+                let mv = *moves
+                    .get(slot)
+                    .with_context(|| format!("row {row} has no move at slot {slot}"))?;
+                if move_index(mv) != legal[row][slot] {
+                    bail!(
+                        "row {row} slot {slot}: the move list indexes {}, the legal list {}",
+                        move_index(mv),
+                        legal[row][slot]
+                    );
+                }
+                let child = position.clone().play(mv).map_err(|error| {
+                    anyhow::anyhow!("row {row} slot {slot} does not play: {error}")
+                })?;
+                let encoded = encode(&child);
+                debug_assert_eq!(encoded.len(), ENCODED_SIZE);
+                child_planes.extend_from_slice(&encoded);
+                picks.push((policy.offsets[row] + slot) as i32);
+            }
+        }
+
+        let count = picks.len();
+        let children = Tensor::<3>::from_data(
+            TensorData::new(child_planes, [count, NUM_PLANES, BOARD_SQUARES]),
+            &self.device,
+        );
+        let child_value = self.value_from(&self.encode(&children)?)?;
+        let gain = child_value.neg().mul_scalar(LOOKAHEAD_SCALE as f64);
+        let values = policy.values.select_assign(
+            0,
+            indices(&picks, &self.device),
+            gain,
+            IndexingUpdateOp::Add,
+        );
+        Ok((
+            LegalLogits {
+                values,
+                offsets: policy.offsets,
+            },
+            value,
+        ))
+    }
+
+    /// One forward for a batch: plain, or one ply of lookahead when the model's
+    /// shape asks for it.
+    pub fn forward_batch(
+        &self,
+        planes: &Tensor<3>,
+        legal: &[Vec<MoveIndex>],
+        positions: &[Position],
+    ) -> Result<(LegalLogits, Tensor<1>)> {
+        match self.config.lookahead {
+            Some(candidates) => self.forward_with_lookahead(planes, legal, positions, candidates),
+            None => Ok((self.forward_legal(planes, legal)?, self.forward_value(planes)?)),
+        }
+    }
+
+    /// The policy head on already-encoded tokens.
+    fn policy_from(&self, x: &Tensor<3>, legal: &[Vec<MoveIndex>]) -> Result<LegalLogits> {
+        let batch = x.dims()[0];
+        let d = self.config.d_model;
         let tokens = batch * BOARD_SQUARES;
 
         let flat = x.clone().reshape([tokens, d]);
         let destinations = dense(flat.clone(), &self.destination_w, &self.destination_b, d)
             .reshape([batch, BOARD_SQUARES, d]);
-        let pairs = x
+        let pairs = x.clone()
             .matmul(destinations.swap_dims(1, 2))
             .div_scalar((d as f64).sqrt());
         let promotions = dense(flat, &self.promotion_w, &self.promotion_b, PROMOTION_ROLES)
@@ -212,9 +327,14 @@ impl Net {
 
     /// One value per position, in `[-1, 1]`.
     pub fn forward_value(&self, planes: &Tensor<3>) -> Result<Tensor<1>> {
-        let batch = planes.dims()[0];
         let x = self.encode(planes)?;
-        let pooled = x.mean_dim(1).reshape([batch, self.config.d_model]);
+        self.value_from(&x)
+    }
+
+    /// The value head on already-encoded tokens.
+    fn value_from(&self, x: &Tensor<3>) -> Result<Tensor<1>> {
+        let batch = x.dims()[0];
+        let pooled = x.clone().mean_dim(1).reshape([batch, self.config.d_model]);
         let out = dense(pooled, &self.value_w, &self.value_b, 1);
         Ok(out.squeeze::<1>().tanh())
     }
@@ -502,6 +622,7 @@ mod tests {
             n_layers: 1,
             n_heads: 2,
             d_ff: 32,
+            lookahead: None,
         };
         let zeros = |shape: [usize; 1]| Tensor::<1>::zeros(shape, &device);
         let zeros2 = |shape: [usize; 2]| Tensor::<2>::zeros(shape, &device);

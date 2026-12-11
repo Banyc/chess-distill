@@ -130,6 +130,29 @@ The head scores ordered square pairs with a scaled dot product, which makes the
 `from → to` score a function of both squares; the promotion term depends only on
 the origin, and the mask removes the pairs that are not promotions.
 
+## One ply of lookahead
+
+`src/model/lookahead.rs` can score a move by the position it leads to:
+
+```
+score(m) = logit(m) + 4 * (-v(child(p, m)))
+```
+
+The negation is the convention, not a detail: `v` is signed for the side to move,
+and the child's side to move is the opponent. Only the top `lookahead` candidates
+by the prior are scored, so a step costs `lookahead` extra positions per position
+instead of one per legal move, and the gradient runs through those children as
+well as through the parent's own pass. No parameters are added — the children go
+through the same trunk, which is what makes the rule a policy improvement rather
+than a second network.
+
+`lookahead` sits in `model.toml` rather than in the train config because it
+changes the forward pass: a checkpoint trained with it is scored and played with
+it, and a checkpoint without the key behaves exactly as before. Both backends
+implement it. The measurement at 48,000 samples is negative — KL 1.4716 without,
+1.5065 with, 0.90× the seed spread — while top-1 and overlap both improve;
+`docs/runs/one-ply.md` has the pair and the reading.
+
 ## The objective
 
 `docs/loss.md` derives it. In one line: the loss is `-Σ p log q`, with `p` the

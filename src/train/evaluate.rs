@@ -110,7 +110,7 @@ pub fn detail(
     let mut positions = 0usize;
 
     while let Some(batch) = batcher.next_batch(batch_size, &device)? {
-        let output = net.forward_all(&batch.planes, &batch.legal)?;
+        let output = super::forward(&net, &batch)?;
         for (index, row) in batch.target.iter().enumerate() {
             let slice = output.policy.position(index)?;
             let target = target_row(&slice, row)?;
@@ -204,7 +204,7 @@ pub fn score(
     let (mut loss, mut entropy, mut overlap, mut top1, mut value) = (0f64, 0f64, 0f64, 0f64, 0f64);
 
     while let Some(batch) = batcher.next_batch(batch_size, device)? {
-        let output = net.forward_all(&batch.planes, &batch.legal)?;
+        let output = super::forward(net, &batch)?;
         let batch_loss = distillation_loss(&output.policy, &batch.target)?;
         let batch_value = value_loss(&output.value, &batch.value)?;
         let batch_entropy = teacher_entropy(&batch.target);
@@ -295,6 +295,7 @@ mod tests {
                 n_layers: 1,
                 n_heads: 2,
                 d_ff: 32,
+                lookahead: None,
             },
             &Device::Cpu,
         )

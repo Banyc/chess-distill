@@ -32,8 +32,8 @@ pub fn score(net: &Net, data_dir: &Path, batch_size: usize) -> Result<EvalSummar
             TensorData::new(planes, [count, NUM_PLANES, BOARD_SQUARES]),
             &device,
         );
-        let logits = net.forward_legal(&planes, &batch.legal)?;
-        let values = net.forward_value(&planes)?.to_data().try_to_vec::<f32>()?;
+        let (logits, values) = net.forward_batch(&planes, &batch.legal, &batch.positions)?;
+        let values = values.to_data().try_to_vec::<f32>()?;
 
         let mut batch_loss = scalar(0.0, &device);
         let mut batch_overlap = scalar(0.0, &device);

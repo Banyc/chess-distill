@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail};
 use candle_core::{Device, Tensor};
 
 use crate::board::MoveIndex;
+use crate::board::Position;
 use crate::board::mv::index as move_index;
 use crate::board::position::{from_fen, legal_moves};
 use crate::encode::encode;
@@ -18,6 +19,9 @@ use super::shard::ShardRecord;
 pub struct Sample {
     /// Position planes, flattened as `NUM_PLANES × 64`.
     pub planes: Vec<f32>,
+    /// The position itself, kept so one ply of lookahead can play the moves the
+    /// policy favours and score the children.
+    pub position: Position,
     /// Indices of the legal moves.
     pub legal: Vec<MoveIndex>,
     /// Teacher probability per move index; sums to 1.
@@ -60,6 +64,7 @@ impl Sample {
             .context("record has no scored move")?;
         Ok(Some(Self {
             planes: encode(&position),
+            position,
             legal,
             target,
             value: value_target(best, params),
@@ -80,6 +85,8 @@ pub struct Batch {
     pub target: Vec<Vec<f32>>,
     /// The teacher's value for each position, in `[-1, 1]`.
     pub value: Vec<f32>,
+    /// The positions themselves, one per sample, in the same order.
+    pub positions: Vec<Position>,
 }
 
 impl Batch {
@@ -103,6 +110,7 @@ pub fn collate(samples: &[Sample], device: &Device) -> Result<Batch> {
     let mut legal = Vec::with_capacity(samples.len());
     let mut target = Vec::with_capacity(samples.len());
     let mut value = Vec::with_capacity(samples.len());
+    let mut positions = Vec::with_capacity(samples.len());
 
     for sample in samples {
         if sample.planes.len() != ENCODED_SIZE {
@@ -124,6 +132,7 @@ pub fn collate(samples: &[Sample], device: &Device) -> Result<Batch> {
         legal.push(sample.legal.clone());
         target.push(row);
         value.push(sample.value);
+        positions.push(sample.position.clone());
     }
 
     Ok(Batch {
@@ -132,6 +141,7 @@ pub fn collate(samples: &[Sample], device: &Device) -> Result<Batch> {
         legal,
         target,
         value,
+        positions,
     })
 }
 

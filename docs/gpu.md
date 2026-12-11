@@ -63,7 +63,19 @@ burn    positions 2000 loss 2.5548 entropy 0.8809 kl 1.6739 overlap 0.1894 top1 
 ```
 
 `eval-gpu` scores the same 2,000 positions as `eval`, with the same batcher and
-the same six metrics.
+the same six metrics. On `checkpoints/arm-34-plane/final` the two agree on all six
+numbers to four decimals, value included, so the GELU difference the earlier check
+saw does not show at this scale.
+
+## The lookahead
+
+`Net::forward_with_lookahead` implements the same one-ply rule as
+`src/model/lookahead.rs`, so `train-gpu` and `eval-gpu` honour the checkpoint's
+`lookahead` instead of silently training the plain head. The arm at
+`docs/runs/one-ply-8/` was trained and scored entirely through burn; the baseline
+beside it, `docs/runs/one-ply-off/`, is the same configuration on the same
+device, so the pair carries neither the device nor the schedule into the
+difference.
 
 ## Ops the backend lacked
 

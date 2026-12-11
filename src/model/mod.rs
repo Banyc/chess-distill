@@ -6,6 +6,7 @@ mod dense;
 mod embed;
 mod encoder;
 mod head;
+pub mod lookahead;
 pub mod merge;
 pub mod position;
 mod value;
@@ -156,6 +157,7 @@ mod tests {
             n_layers: 2,
             n_heads: 4,
             d_ff: 32,
+            lookahead: None,
         }
     }
 
