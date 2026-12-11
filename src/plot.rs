@@ -22,8 +22,8 @@ const X_TICKS: usize = 6;
 /// noisy, and the trend is what the reader needs.
 const SMOOTH_WINDOW: usize = 19;
 /// Colour per series, in order.
-const COLORS: [&str; 6] = [
-    "#1f6feb", "#d1495b", "#2a9d8f", "#8a4fbd", "#e08a1e", "#4a4a4a",
+const COLORS: [&str; 7] = [
+    "#1f6feb", "#d1495b", "#2a9d8f", "#8a4fbd", "#e08a1e", "#4a4a4a", "#b0207a",
 ];
 
 /// One run's history as it appears in the figure.
