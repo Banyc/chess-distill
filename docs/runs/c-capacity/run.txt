@@ -1,4 +1,0 @@
-command:    chess-distill train --data data/corpus72k --model-config configs/model/wide.toml --train-config docs/runs/c-capacity/train.toml --out checkpoints/c-capacity
-wall clock: 68m36s
-samples:    192000
-parameters: 2278085

@@ -1,0 +1,4 @@
+command:    chess-distill train --data data/corpus-72k --model-config configs/model/default.toml --train-config docs/runs/72k-ladder-192k-pre/train.toml --out checkpoints/72k-ladder-192k-pre
+wall clock: 39m16s
+samples:    192000
+parameters: 820997

@@ -9,7 +9,7 @@ sample budget, one holdout, one lever per run.
   8 plies of each game played but not recorded. It is passed to `eval`, never to
   `train`, and shares no position with either corpus.
 - **Corpora**: `data/` holds 12,000 positions at depth 10 (seed 1) and
-  `data/volume/` 60,000 at depth 8 (seed 3); `data/corpus72k/` holds both. Seed
+  `data/vol-d8-60k-s3/` 60,000 at depth 8 (seed 3); `data/corpus-72k/` holds both. Seed
   3 rather than 1 because the generator's random walk, not the teacher, fixes
   the positions: seed 1 with the same 100-ply games replays the 12,000-position
   corpus, and a seed-3 walk still shares 111 of the 72,000 records with it, all
@@ -23,16 +23,16 @@ sample budget, one holdout, one lever per run.
 | run | change | train samples | parameters | clock | loss | KL | overlap | top1 | value |
 |---|---|---|---|---|---|---|---|---|---|
 | baseline | — | 38,400 | 820,997 | 8m46s | 2.5851 | 1.7041 | 0.1740 | 0.3660 | 0.6543 |
-| a-steps | 5× steps | 192,000 | 820,997 | 39m02s | 2.6493 | 1.7684 | 0.1890 | 0.3640 | 0.3840 |
+| 12k-ladder-192k-pre | 5× steps | 192,000 | 820,997 | 39m02s | 2.6493 | 1.7684 | 0.1890 | 0.3640 | 0.3840 |
 | b-data | 6× corpus | 192,000 | 820,997 | 39m16s | 2.5548 | 1.6739 | 0.1894 | 0.3740 | 0.3727 |
-| c-capacity | 2.8× parameters | 192,000 | 2,278,085 | 68m36s | 2.5521 | 1.6712 | 0.1866 | 0.3755 | 0.3126 |
+| 72k-d256-192k-pre | 2.8× parameters | 192,000 | 2,278,085 | 68m36s | 2.5521 | 1.6712 | 0.1866 | 0.3755 | 0.3126 |
 
 `loss` is the policy cross entropy on the holdout; its floor there is
 `H(p) = 0.8809`, so `KL = loss - 0.8809` is the distance still open. Every row
 is scored on the same 2,000 positions; the `train samples` column counts what
 the optimizer saw, not what the eval read.
 
-![loss and KL, running means](curves.svg)
+![loss and KL, running means](fig-loss-early.svg)
 
 ## Ranking
 
@@ -48,7 +48,7 @@ Data volume is the lever.
 - **Capacity**: C against B is 0.0027 nats lower (1.6712 against 1.6739), 0.16%
   of B's distance, for 2.8× the parameters and 1.75× the clock. That is inside
   one run's noise.
-- Against the baseline, B is 0.0302 nats better and C 0.0329 — and C pays 1.75×
+- Against the 12k-ladder-38k-pre, B is 0.0302 nats better and C 0.0329 — and C pays 1.75×
   B's clock for the 0.0027 it adds over B.
 - The value head, the least-trained objective, improves in every run: 0.6543 to
   0.3126.
@@ -90,15 +90,15 @@ holdout, floor `H(p) = 0.8809`:
 
 | merge | KL |
 |---|---|
-| a-steps alone (6,000 steps, 12k positions) | 1.7684 |
+| 12k-ladder-192k-pre alone (6,000 steps, 12k positions) | 1.7684 |
 | b-data alone (6,000 steps, 72k positions) | 1.6739 |
-| a-steps : b-data = 3:1 | 1.7856 |
-| a-steps : b-data = 1:1 | 2.1293 |
-| a-steps : b-data = 1:3 | 1.7127 |
+| 12k-ladder-192k-pre : b-data = 3:1 | 1.7856 |
+| 12k-ladder-192k-pre : b-data = 1:1 | 2.1293 |
+| 12k-ladder-192k-pre : b-data = 1:3 | 1.7127 |
 | that 1:3 merge, rescaled to b-data's lengths | 1.6961 |
 | baseline : b-data = 1:3 | 1.7507 |
 | that 1:3 merge, rescaled to b-data's lengths | 1.7001 |
-| baseline : a-steps : b-data = 1:1:1 | 2.3537 |
+| baseline : 12k-ladder-192k-pre : b-data = 1:1:1 | 2.3537 |
 | b-data steps 5,000 and 6,000 | 1.6675 |
 | b-data steps 4,000, 5,000 and 6,000 | 1.6693 |
 | b-data steps 3,000 and 6,000 | 1.6849 |
@@ -160,7 +160,7 @@ Averaging the last two checkpoints of the 24,000-step run beats both parents:
 1.5571 against 1.5690 and 1.5963, which is 0.0119 below the better parent — 0.45×
 the 0.0265 seed spread, so the largest interpolation gain here is not separable
 from a second seed. It is still the strongest paying interpolation measured here.
-For comparison, b-data's last-two average paid 0.0064 (1.6675 against 1.6739),
+For comparison, 72k-ladder-192k-pre's last-two average paid 0.0064 (1.6675 against 1.6739),
 but that pair was measured before the fixed position encoding landed and its
 checkpoint scores 2.1149 at the tip, so the comparison is historical.
 
@@ -215,7 +215,7 @@ gap widened from 0.205 to 0.304, short of the 0.356 gap that marked A's
 overfitting. (Averaging `loss - 0.8809` instead gives 1.4074 → 1.2793, 0.016
 above the `kl` column.) The 1.5608 paired with the parent elsewhere is the
 capacity arm, not the 72k parent: it is exactly the `kl` column mean over steps
-2801-3000 of `docs/runs/c-capacity/metrics.csv`. On the 72k corpus the 6,000-step
+2801-3000 of `docs/runs/72k-d256-192k-pre/metrics.csv`. On the 72k corpus the 6,000-step
 window is 1.5477.
 
 The same 12,000 steps took 41m49s against the parent cycle's 40m36s — 0.209
@@ -264,7 +264,7 @@ its largest move holds 0.6074 on average and `sum q^2` is 0.5181. Overlap is
 it comes to 0.3186 for the 312k run against 0.3603 for the 72k one: the flatter
 student spreads mass onto the teacher's tail, which is where its KL improves and
 its overlap falls. `0.3990 × 0.3186 + 0.6010 × 0.0902 = 0.1813` reproduces the
-column, and `docs/runs/gpu-312k-768k/detail.txt` holds the six means. So KL
+column, and `docs/runs/312k-ladder-768k/detail.txt` holds the six means. So KL
 scores coverage of the teacher's 0.8809-nat width and overlap scores the product
 of two peaks, and the better-covered model is the one that loses the product.
 
@@ -313,7 +313,7 @@ samples is 0.0495, 1.87× the spread, so that verdict stands. The slow cycle's
 what a wider model that has not seen enough samples looks like at 2.5 epochs.
 
 **The 552k corpus pays at equal epochs.** With 240,000 new depth-8 positions
-(seed 5, 34m12s; `data/corpus552k`, 552,000 records in 30 shards, 49,906,627
+(seed 5, 34m12s; `data/corpus-552k`, 552,000 records in 30 shards, 49,906,627
 bytes, 533,382 distinct FENs, zero FEN overlap with either holdout) and 1,360,000
 samples at 2.46 epochs, the holdout falls to 1.4973 — 0.0495 below the 312k line
 at the same epoch count (1.87× the spread) and 0.0091 below the best 312k line,
@@ -414,11 +414,16 @@ unaffected unless noted.
 Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
 `train.toml`, `eval.txt` (the `eval` line, reproducible byte for byte) and
 `run.txt` (the command, the device, the shell's wall clock and the parameter
-count). `gpu-sinusoids-24k-avg/` trains nothing, so it holds `eval.txt`,
+count). `72k-ladder-768k-avg/` trains nothing, so it holds `eval.txt`,
 `parents.txt` with both parents' lines, and `run.txt` for the merge.
-`curves.svg` draws the loss and the KL as 19-step exponential running means, one
-colour per run. `curves-792k.svg` is that figure for the 792k ladder alone,
-`curves-ladder.svg` puts the four ladder runs on one, and `curves-scaling.svg`
+`NAMING.md` gives the naming scheme for both trees — `corpus-<positions>` and
+`vol-<depth>-<positions>-s<seed>` under `data/`, `<corpus>-<protocol>-<samples>`
+under `docs/runs/` and `checkpoints/` — together with the table that maps the
+pre-rename directories onto it.
+
+`fig-loss-early.svg` draws the loss and the KL as 19-step exponential running means, one
+colour per run. `fig-loss-792k-ladder.svg` is that figure for the 792k ladder alone,
+`fig-loss-ladder.svg` puts the four ladder runs on one, and `fig-scaling.svg`
 draws holdout KL against training samples — one colour per corpus, straight from
 `ladder.csv` — which is the figure that shows a corpus paying at equal samples.
 
@@ -426,41 +431,41 @@ draws holdout KL against training samples — one colour per corpus, straight fr
 
 ```sh
 # holdout: 2,000 positions the corpora do not contain
-chess-distill generate --out data/holdout --positions 2000 --depth 10 \
+chess-distill generate --out data/holdout-d10-2k --positions 2000 --depth 10 \
     --multipv 4 --max-plies 100 --skip-plies 8 --seed 2 --records-per-shard 2000
 
 # volume corpus: 60,000 positions at depth 8
-chess-distill generate --out data/volume --positions 60000 --depth 8 \
+chess-distill generate --out data/vol-d8-60k-s3 --positions 60000 --depth 8 \
     --multipv 4 --max-plies 100 --seed 3 --records-per-shard 20000
 
 # corpus72k: the 12,000 depth-10 shards plus the 60,000 depth-8 ones
-for f in data/shard-*.cdst;   do cp "$f" "data/corpus72k/base-$(basename "$f")"; done
-for f in data/volume/*.cdst;  do cp "$f" "data/corpus72k/volume-$(basename "$f")"; done
+for f in data/vol-d10-12k-s1/*.cdst; do cp "$f" "data/corpus-72k/base-$(basename "$f")"; done
+for f in data/vol-d8-60k-s3/*.cdst;  do cp "$f" "data/corpus-72k/volume-$(basename "$f")"; done
 
 # design A corpus: 240,000 more depth-8 positions, seed 4 (35m28s, 21,700,201 bytes)
-chess-distill generate --out data/volume4 --positions 240000 --depth 8 \
+chess-distill generate --out data/vol-d8-240k-s4 --positions 240000 --depth 8 \
     --multipv 4 --max-plies 100 --seed 4 --records-per-shard 20000
 
 # corpus312k: the 12,000 depth-10 shards plus 300,000 depth-8 ones (18 shards, 28,209,451 bytes)
-for f in data/shard-*.cdst;    do cp "$f" "data/corpus312k/base-$(basename "$f")"; done
-for f in data/volume/*.cdst;   do cp "$f" "data/corpus312k/volume-$(basename "$f")"; done
-for f in data/volume4/*.cdst;  do cp "$f" "data/corpus312k/volume4-$(basename "$f")"; done
+for f in data/vol-d10-12k-s1/*.cdst; do cp "$f" "data/corpus-312k/base-$(basename "$f")"; done
+for f in data/vol-d8-60k-s3/*.cdst;   do cp "$f" "data/corpus-312k/volume-$(basename "$f")"; done
+for f in data/vol-d8-240k-s4/*.cdst;  do cp "$f" "data/corpus-312k/volume4-$(basename "$f")"; done
 
 # the three runs, then the scores
 chess-distill train --data data --model-config configs/model/default.toml \
-    --train-config docs/runs/a-steps/train.toml --out checkpoints/a-steps
-chess-distill train --data data/corpus72k --model-config configs/model/default.toml \
-    --train-config docs/runs/b-data/train.toml --out checkpoints/b-data
-chess-distill train --data data/corpus72k --model-config configs/model/wide.toml \
-    --train-config docs/runs/c-capacity/train.toml --out checkpoints/c-capacity
-chess-distill eval --data data/holdout --checkpoint checkpoints/b-data/final
+    --train-config docs/runs/12k-ladder-192k-pre/train.toml --out checkpoints/12k-ladder-192k-pre
+chess-distill train --data data/corpus-72k --model-config configs/model/default.toml \
+    --train-config docs/runs/72k-ladder-192k-pre/train.toml --out checkpoints/72k-ladder-192k-pre
+chess-distill train --data data/corpus-72k --model-config configs/model/wide.toml \
+    --train-config docs/runs/72k-d256-192k-pre/train.toml --out checkpoints/72k-d256-192k-pre
+chess-distill eval --data data/holdout-d10-2k --checkpoint checkpoints/72k-ladder-192k-pre/final
 
 # figures: one run's history, the ladder comparison, and the scaling curve
-chess-distill plot --run docs/runs/gpu-792k-2496k --out docs/runs/curves-792k.svg
-chess-distill plot --run docs/runs/gpu-552k-slow --run docs/runs/gpu-792k-2496k \
-    --run docs/runs/gpu-792k-d256 --run docs/runs/gpu-792k-seed2 \
-    --out docs/runs/curves-ladder.svg
-chess-distill plot --scaling docs/runs/ladder.csv --out docs/runs/curves-scaling.svg
+chess-distill plot --run docs/runs/792k-ladder-2496k --out docs/runs/fig-loss-792k-ladder.svg
+chess-distill plot --run docs/runs/552k-slow-1744k --run docs/runs/792k-ladder-2496k \
+    --run docs/runs/792k-d256-2496k --run docs/runs/792k-ladder-2496k-seed2 \
+    --out docs/runs/fig-loss-ladder.svg
+chess-distill plot --scaling docs/runs/ladder.csv --out docs/runs/fig-scaling.svg
 ```
 
 ## What this does not settle

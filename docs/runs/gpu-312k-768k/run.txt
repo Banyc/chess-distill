@@ -1,9 +1,0 @@
-command:    three cycles, fresh initialisation then two continuations:
-              chess-distill train-gpu --data data/corpus312k --train-config docs/runs/gpu-312k-768k/cycle1.toml --out checkpoints/gpu-312k-6k
-              chess-distill train-gpu --data data/corpus312k --train-config docs/runs/gpu-312k-768k/cycle2.toml --out checkpoints/gpu-312k-12k --resume checkpoints/gpu-312k-6k/final
-              chess-distill train-gpu --data data/corpus312k --train-config docs/runs/gpu-312k-768k/cycle3.toml --out checkpoints/gpu-312k-24k --resume checkpoints/gpu-312k-12k/final
-device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
-wall clock: 1,579 s + 1,638 s + 3,810 s = 7,027 s (1h57m) = 0.293 s/step at batch 32, run concurrently with cpu-slow2; alone the Radeon does 0.209 s/step
-samples:    768000 (24,000 steps at batch 32) on 312,000 positions = 2.5 epochs
-parameters: 812805
-note:       metrics.csv concatenates the three cycles with step offsets 0 / 6,000 / 12,000, so its rows run 1..24,000; Adam moments restarted at each cycle, fresh cosine 3e-4 -> 3e-5

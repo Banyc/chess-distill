@@ -1,5 +1,0 @@
-command:    chess-distill train-gpu --data data/corpus72k --model-config configs/model/default.toml --train-config docs/runs/gpu-b-data/train.toml --out checkpoints/gpu-b-data
-device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
-wall clock: 25m23s
-samples:    192000
-parameters: 820997

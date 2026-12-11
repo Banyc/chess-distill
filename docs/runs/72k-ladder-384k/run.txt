@@ -1,0 +1,6 @@
+command:    chess-distill train-gpu --data data/corpus-72k --model-config configs/model/default.toml --train-config docs/runs/72k-ladder-384k/train.toml --out checkpoints/72k-ladder-384k --resume checkpoints/72k-ladder-192k/final
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
+wall clock: 16m16s
+samples:    192000
+parameters: 812805
+note:       continuation of 72k-ladder-192k/final; Adam moments restarted, fresh cosine cycle

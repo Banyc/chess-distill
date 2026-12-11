@@ -1,6 +1,0 @@
-command:    chess-distill train-gpu --data data/corpus792k --train-config docs/runs/gpu-792k-slow2/train.toml --out checkpoints/gpu-792k-slow2 --resume checkpoints/gpu-792k-78000/final
-device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
-wall clock: 45m46s (2,746 s) = 0.229 s/step at batch 32, run alone
-samples:    384,000 added; 2,880,000 cumulative on 792,000 positions = 3.64 epochs
-parameters: 812805
-note:       convergence test; continuation of checkpoints/gpu-792k-78000/final (3.15 epochs, kl 1.2275); Adam moments restarted, fresh cosine 1e-4 -> 1e-5

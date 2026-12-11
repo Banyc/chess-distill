@@ -1,9 +1,0 @@
-command:    three cycles at d_model 256 (model.toml), fresh then two continuations:
-              chess-distill train-gpu --data data/corpus312k --model-config docs/runs/gpu-312k-d256/model.toml --train-config docs/runs/gpu-312k-d256/cycle1.toml --out checkpoints/gpu-312k-d256-6k
-              chess-distill train-gpu --data data/corpus312k --model-config docs/runs/gpu-312k-d256/model.toml --train-config docs/runs/gpu-312k-d256/cycle2.toml --out checkpoints/gpu-312k-d256-12k --resume checkpoints/gpu-312k-d256-6k/final
-              chess-distill train-gpu --data data/corpus312k --model-config docs/runs/gpu-312k-d256/model.toml --train-config docs/runs/gpu-312k-d256/cycle3.toml --out checkpoints/gpu-312k-d256-24k --resume checkpoints/gpu-312k-d256-12k/final
-device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
-wall clock: 1,336.7 s + 1,387.1 s + 3,245.0 s = 5,968.7 s (99m29s) = 0.249 s/step at batch 32, run alone
-samples:    768000 (24,000 steps at batch 32) on 312,000 positions = 2.5 epochs
-parameters: 2180613
-note:       the only change against docs/runs/gpu-312k-768k is d_model 128 -> 256; metrics.csv concatenates the cycles at offsets 0 / 6,000 / 12,000

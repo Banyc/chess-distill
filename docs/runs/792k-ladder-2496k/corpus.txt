@@ -1,0 +1,10 @@
+corpus:     data/corpus-792k, 792,000 records in 42 shards, 71,596,933 bytes
+composition: 30 shards of data/corpus-552k (prefix c552-) + 12 shards of data/vol-d8-240k-s6 (prefix v6-)
+generation: chess-distill generate --out data/vol-d8-240k-s6 --positions 240000 --depth 8 --multipv 4
+            --max-plies 100 --seed 6 --records-per-shard 20000
+            240,000 positions, 12 shards, 21,690,306 bytes, 36m08s
+uniqueness: 764,221 distinct FENs among the 792,000 records; the difference is transposition overlap
+disjoint:   data/vol-d8-240k-s6 against data/holdout-d10-2k      -> 0 FENs
+            data/vol-d8-240k-s6 against data/holdout-d8-2k   -> 0 FENs
+            (strings + sort -u + comm over the shard bodies; the FEN is stored as one contiguous
+             u16-length-prefixed string per record, src/data/shard.rs)

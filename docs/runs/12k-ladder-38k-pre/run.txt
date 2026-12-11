@@ -1,0 +1,4 @@
+command:    chess-distill train --data data --model-config configs/model/default.toml --train-config docs/runs/12k-ladder-38k-pre/train.toml --out checkpoints/train
+wall clock: 8m46s
+samples:    38400
+parameters: 820997

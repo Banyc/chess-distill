@@ -1,0 +1,6 @@
+command:    chess-distill merge --checkpoint checkpoints/72k-ladder-768k/step-0010000 --checkpoint checkpoints/72k-ladder-768k/step-0012000 --weights 1 1 --out checkpoints/72k-ladder-768k-avg
+device:     Device::Cpu (a merge trains nothing; its eval also runs on the CPU)
+wall clock: 0.02s merge, 2.38s eval
+samples:    0
+parameters: 812805
+note:       equal-weight average of the winner's last two checkpoints, no rescaling; the parents' lines are in parents.txt

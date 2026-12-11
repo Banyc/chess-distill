@@ -1,0 +1,6 @@
+command:    four cycles on data/corpus-240k-d10, fresh then three continuations
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
+wall clock: 1,023.0 + 1,020.2 + 2,449.2 + 515.7 = 5,008.1 s (83m28s) = 0.183 s/step at batch 32, run alone
+samples:    873,600 (27,300 steps) on 240,200 positions = 3.64 epochs
+parameters: 812805
+note:       depth arm 1; teacher depth 10

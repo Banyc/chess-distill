@@ -1,6 +1,0 @@
-command:    chess-distill train-gpu --data data/corpus312k --model-config configs/model/default.toml --train-config docs/runs/gpu-data312k/train.toml --out checkpoints/gpu-data312k
-device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
-wall clock: 17m16s
-samples:    192000 (0.6 epochs over 312,000 positions)
-parameters: 812805
-note:       fresh initialisation, not a continuation; the 72k comparison is docs/runs/gpu-sinusoids

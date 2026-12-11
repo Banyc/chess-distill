@@ -1,7 +1,7 @@
 # GPU
 
 The training runs on the Radeon 780M through burn and Vulkan: 1.55× faster than
-the 16-thread CPU for the b-data configuration, with the same holdout line.
+the 16-thread CPU for the 72k-ladder-192k-pre configuration, with the same holdout line.
 
 ## The route
 
@@ -46,7 +46,7 @@ those two numbers come from.
 ## Fidelity
 
 The burn forward was pinned to candle before any training claim. It loads the
-candle checkpoint `checkpoints/b-data/final` and reproduces its holdout line on
+candle checkpoint `checkpoints/72k-ladder-192k-pre/final` and reproduces its holdout line on
 all six numbers, exactly on five of them:
 
 ```
@@ -83,5 +83,5 @@ burn port exists rather than a CUDA-only path.
 
 ## Artifacts
 
-`docs/runs/gpu-b-data/` holds the GPU run's `metrics.csv`, `train.toml`,
-`eval.txt` and `run.txt`, beside the CPU run's in `docs/runs/b-data/`.
+`docs/runs/72k-ladder-192k-pre-gpu/` holds the GPU run's `metrics.csv`, `train.toml`,
+`eval.txt` and `run.txt`, beside the CPU run's in `docs/runs/72k-ladder-192k-pre/`.

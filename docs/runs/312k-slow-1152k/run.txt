@@ -1,0 +1,6 @@
+command:    chess-distill train-gpu --data data/corpus-312k --model-config configs/model/default.toml --train-config docs/runs/312k-slow-1152k/train.toml --out checkpoints/312k-slow-1152k --resume checkpoints/312k-ladder-768k-24k/final
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
+wall clock: 43m22s (2,602 s) = 0.217 s/step at batch 32, run alone
+samples:    384000 added; 1,152,000 cumulative on 312,000 positions = 3.7 epochs
+parameters: 812805
+note:       continuation of checkpoints/312k-ladder-768k-24k/final (2.5 epochs, holdout kl 1.5468); Adam moments restarted, fresh cosine 1e-4 -> 1e-5

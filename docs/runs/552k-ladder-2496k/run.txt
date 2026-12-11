@@ -1,0 +1,7 @@
+command:    the docs/runs/792k-ladder-2496k ladder on data/corpus-552k, fresh:
+              chess-distill train-gpu --data data/corpus-552k --train-config docs/runs/552k-ladder-2496k/cycleN.toml --out checkpoints/552k-ladder-2496k-<steps> [--resume ...]
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
+wall clock: 1,046.0 + 1,073.6 + 2,565.0 + 5,338.2 + 5,566.6 + 5,775.1 = 21,364.5 s (356m05s) = 0.274 s/step at batch 32, run alone
+samples:    2,496,000 (78,000 steps) on 552,000 positions = 4.5 epochs
+parameters: 812805
+note:       the confound test: same schedule as 792k-ladder-2496k, so the delta isolates positions

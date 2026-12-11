@@ -1,0 +1,10 @@
+command:    six cycles, fresh initialisation then five continuations, at 3e-4 -> 3e-5:
+              cycle1/2/3/4/5/6 as cycle*.toml, out checkpoints/792k-ladder-2496k-{6k,12k,24k,42500,60500,78000}
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>
+wall clock: 1,030.4 + 1,087.7 + 2,624.0 + 5,087.0 + 4,934.9 + 4,664.7 = 19,428.7 s (323m49s) = 0.249 s/step at batch 32, run alone
+samples:    2,496,000 (78,000 steps at batch 32) on 792,000 positions = 3.15 epochs
+parameters: 812805
+note:       metrics.csv concatenates the six cycles at offsets 0 / 6,000 / 12,000 / 24,000 / 42,500 / 60,500.
+            the last 35,500 steps ran as two cycles (18,000 and 17,500) rather than one: a single
+            35,500-step cycle exceeded the shell's 4-hour window twice on this host, and the split is
+            recorded here rather than hidden.
