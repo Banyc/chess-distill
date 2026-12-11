@@ -380,7 +380,7 @@ tolerance throughout.
 |---|---|---|---|---|---|
 | A | positions or schedule? | 552k through the 792k ladder, 2,496,000 samples | 1.2882 | +0.0607 vs 1.2275 = 1.56× | positions pay, modestly: 73% of the earlier 0.2253 was schedule |
 | B | had 792k converged? | one slow cycle, 2,880,000 samples | **1.1672** | −0.0603 vs 1.2275 = 1.55× | early-stopped; 3.64 epochs is the new best |
-| C | is depth a better currency? | 240k depth-10 against 240k depth-8, 873,600 samples | 1.5377 vs 1.5468 | 0.0091 = 0.23× | not separable; teacher depth buys nothing at this budget |
+| C | is depth a better currency? | 240,200 depth-10 against 240,000 depth-8, 873,600 samples | 1.5377 vs 1.5468 | 0.0091 = 0.23× | not separable; teacher depth buys nothing at this budget |
 | D | does the corpus pay past 792k? | 1.192M positions at 3.64 epochs, 4,338,880 samples | 1.1944 | +0.0272 vs 1.1672 = 0.70× | no gain; the corpus knee is at 792k for this ratio |
 
 **The confound was real and is now measured.** Re-running the 552k corpus
@@ -393,15 +393,16 @@ and shrinks in size.
 same test that paid 1.68× at 552k — pays 1.55× here too, so 3.15 epochs was not
 its saturation and the best line is now **1.1672** at 3.64 epochs.
 
-**Teacher depth is not the currency.** Two 240,000-position corpora, one at
-depth 10 and one at depth 8, trained on the same 873,600 samples, land 0.0091
+**Teacher depth is not the currency.** A 240,200-position depth-10 corpus
+(three seed-9/10/11 generations; `corpus.txt` records all three) and a
+240,000-position depth-8 corpus, trained on the same 873,600 samples, land 0.0091
 apart — a quarter of a seed. Whatever limits this model, it is not the teacher's
 search depth at this budget.
 
 **The corpus has passed its knee.** 1,192,000 positions at the same 3.64 epochs
-and 1.7× the samples land 0.0272 *above* the 792k line — inside the spread, but
-on the wrong side. Corpus growth bought nothing between 792,000 and 1,192,000
-positions.
+and 1.51× the samples (4,338,880 against B's 2,880,000) land 0.0272 *above* the
+792k line — inside the spread, but on the wrong side. Corpus growth bought
+nothing between 792,000 and 1,192,000 positions.
 
 Clocks: 0.274 s/step (phase A), 0.229 (B), 0.183 and 0.182 (the two depth arms),
 0.234 (D). Phase D's last two cycles were re-cut into four shorter ones after

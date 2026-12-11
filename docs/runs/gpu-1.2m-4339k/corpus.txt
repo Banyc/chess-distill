@@ -3,6 +3,7 @@ composition: 42 shards of data/corpus792k (prefix c792-) + 20 shards of data/vol
 generation: chess-distill generate --out data/volume8 --positions 400000 --depth 8
             --multipv 4 --max-plies 100 --seed 7 --records-per-shard 20000
             400,000 positions, 20 shards, 36,168,566 bytes, 57m30s
+distinct:   387,046 distinct FENs in data/volume8
 uniqueness: 1,148,216 distinct FENs among the 1,192,000 records (transposition overlap)
 disjoint:   data/volume8 against data/holdout     -> 0 FENs
             data/volume8 against data/holdout-d8  -> 0 FENs

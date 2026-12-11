@@ -1,0 +1,8 @@
+corpus:     data/volume4, 240,000 records in 12 shards, 21,700,201 bytes,
+            232,648 distinct FENs
+generation: chess-distill generate --out data/volume4 --positions 240000 --depth 8 \
+                --multipv 4 --max-plies 100 --seed 4 --records-per-shard 20000
+            35m28s
+disjoint:   data/volume4 against data/holdout    -> 0 FENs
+            data/volume4 against data/holdout-d8 -> 0 FENs
+note:       the depth-8 arm, sampled at the same 873,600 total samples as the depth-10 arm
