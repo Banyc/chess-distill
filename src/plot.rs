@@ -408,28 +408,36 @@ mod tests {
                 name: "a",
                 corpus: 72_000,
                 samples: 768_000.0,
+                epochs: 10.7,
                 kl: 1.5963,
             },
             ScalingPoint {
                 name: "b",
                 corpus: 72_000,
                 samples: 1_152_000.0,
+                epochs: 16.0,
                 kl: 1.5675,
             },
             ScalingPoint {
                 name: "c",
                 corpus: 312_000,
                 samples: 768_000.0,
+                epochs: 2.5,
                 kl: 1.5468,
             },
             ScalingPoint {
                 name: "d",
                 corpus: 312_000,
                 samples: 768_000.0,
+                epochs: 2.5,
                 kl: 1.5733,
             },
         ];
-        let svg = scaling_svg(&points, "holdout kl against training samples");
+        let svg = scaling_svg(
+            &points,
+            "holdout kl against training samples",
+            XAxis::Samples,
+        );
         assert_eq!(svg.matches("<circle").count(), points.len() + 2);
         // 72k spans two sample budgets and gets a trend; the 312k pair shares
         // one, so joining it would draw a vertical line that reads as a corpus
@@ -437,6 +445,54 @@ mod tests {
         assert_eq!(svg.matches("class=\"trend\"").count(), 1);
         assert!(svg.contains("72,000 positions"));
         assert!(svg.contains("holdout kl"));
+    }
+
+    #[test]
+    fn the_scaling_axis_can_be_epochs() {
+        let points = [
+            ScalingPoint {
+                name: "a",
+                corpus: 72_000,
+                samples: 768_000.0,
+                epochs: 10.7,
+                kl: 1.5963,
+            },
+            ScalingPoint {
+                name: "b",
+                corpus: 72_000,
+                samples: 1_536_000.0,
+                epochs: 21.3,
+                kl: 1.5899,
+            },
+        ];
+        let svg = scaling_svg(&points, "holdout kl against epochs", XAxis::Epochs);
+        assert!(svg.contains(">epochs<"));
+        assert!(!svg.contains(">training samples<"));
+        // The two runs share a corpus but not an epoch count, so they are joined.
+        assert_eq!(svg.matches("class=\"trend\"").count(), 1);
+    }
+
+    #[test]
+    fn a_claim_figure_draws_a_dot_and_a_reference_per_row() {
+        let points = [
+            ClaimPoint {
+                label: "cheaper",
+                value: 1.50,
+                reference: 1.55,
+            },
+            ClaimPoint {
+                label: "costlier",
+                value: 1.60,
+                reference: 1.55,
+            },
+        ];
+        let svg = compare_svg(&points, "claim");
+        // One filled marker and one hollow reference per row.
+        assert_eq!(svg.matches("<circle").count(), points.len() * 2);
+        assert!(svg.contains("-0.0500"));
+        assert!(svg.contains("+0.0500"));
+        assert!(svg.contains("hollow = reference, filled = measurement"));
+        assert!(svg.contains(">cheaper<"));
     }
 
     #[test]
@@ -488,19 +544,30 @@ pub struct ScalingPoint<'a> {
     pub name: &'a str,
     /// Positions in the corpus the run trained on; one colour per corpus.
     pub corpus: usize,
-    /// Training samples the run consumed, the x axis.
+    /// Training samples the run consumed.
     pub samples: f64,
+    /// Epochs the run saw, the same samples over its corpus.
+    pub epochs: f64,
     /// Holdout KL, the y axis.
     pub kl: f64,
 }
 
-/// Renders holdout KL against training samples, one colour per corpus.
+/// What the scaling figure puts on its x axis.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum XAxis {
+    /// Total training samples, the axis experiments are budgeted on.
+    Samples,
+    /// Epochs, the same samples over the corpus size.
+    Epochs,
+}
+
+/// Renders holdout KL against training samples or epochs, one colour per corpus.
 ///
 /// The figure answers the question the metrics figures cannot: whether a run's
 /// holdout moved because it saw more samples or because it saw different ones.
 /// Points of one corpus are joined, so a corpus's own sample curve is visible,
 /// and the palette keys the corpus sizes in the legend.
-pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
+pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str, x_axis: XAxis) -> String {
     assert!(!points.is_empty(), "a figure needs at least one point");
     let mut corpora: Vec<usize> = points.iter().map(|point| point.corpus).collect();
     corpora.sort_unstable();
@@ -513,11 +580,11 @@ pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
     let (x0, x1) = (LEFT, WIDTH - RIGHT);
     let (y0, y1) = (TOP, HEIGHT - BOTTOM);
 
-    let samples_hi = points
-        .iter()
-        .map(|point| point.samples)
-        .fold(0.0f64, f64::max)
-        .max(1.0);
+    let x_of = |point: &ScalingPoint<'_>| match x_axis {
+        XAxis::Samples => point.samples,
+        XAxis::Epochs => point.epochs,
+    };
+    let x_hi = points.iter().map(&x_of).fold(0.0f64, f64::max).max(1e-6);
     let mut kl_lo = f64::INFINITY;
     let mut kl_hi = f64::NEG_INFINITY;
     for point in points {
@@ -527,7 +594,7 @@ pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
     let pad = ((kl_hi - kl_lo) * 0.08).max(1e-3);
     let (kl_lo, kl_hi) = (kl_lo - pad, kl_hi + pad);
 
-    let px = |samples: f64| x0 + samples / samples_hi * (x1 - x0);
+    let px = |value: f64| x0 + value / x_hi * (x1 - x0);
     let py = |kl: f64| y1 - (kl - kl_lo) / (kl_hi - kl_lo) * (y1 - y0);
 
     let mut svg = String::new();
@@ -568,7 +635,7 @@ pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
 
     for tick in 0..=X_TICKS {
         let fraction = tick as f64 / X_TICKS as f64;
-        let value = samples_hi * fraction;
+        let value = x_hi * fraction;
         let x = px(value);
         let _ = write!(
             svg,
@@ -578,10 +645,10 @@ pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
             y0 = y0,
             y1 = y1,
             ty = y1 + 20.0,
-            label = if value >= 1000.0 {
-                format!("{:.0}k", value / 1000.0)
-            } else {
-                format!("{value:.0}")
+            label = match x_axis {
+                XAxis::Samples if value >= 1000.0 => format!("{:.0}k", value / 1000.0),
+                XAxis::Samples => format!("{value:.0}"),
+                XAxis::Epochs => format!("{value:.1}"),
             },
         );
     }
@@ -592,25 +659,20 @@ pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
             .iter()
             .filter(|point| point.corpus == *corpus)
             .collect();
-        group.sort_by(|a, b| a.samples.total_cmp(&b.samples));
-        // Points at the same sample budget are a cluster, not a trend: joining
-        // them would draw a vertical line that reads as if the corpus changed.
+        group.sort_by(|a, b| x_of(a).total_cmp(&x_of(b)));
+        // Points at the same x are a cluster, not a trend: joining them would
+        // draw a vertical line that reads as if the corpus changed.
         let mut trend = String::new();
         let mut connected = 0usize;
-        let mut last_samples = f64::NEG_INFINITY;
+        let mut last_x = f64::NEG_INFINITY;
         for point in &group {
-            if point.samples <= last_samples {
+            if x_of(point) <= last_x {
                 continue;
             }
             let prefix = if connected == 0 { "" } else { " " };
-            let _ = write!(
-                trend,
-                "{prefix}{:.1},{:.1}",
-                px(point.samples),
-                py(point.kl)
-            );
+            let _ = write!(trend, "{prefix}{:.1},{:.1}", px(x_of(point)), py(point.kl));
             connected += 1;
-            last_samples = point.samples;
+            last_x = x_of(point);
         }
         if connected > 1 {
             let _ = writeln!(
@@ -622,7 +684,7 @@ pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
             let _ = writeln!(
                 svg,
                 r##"<circle cx="{x:.1}" cy="{y:.1}" r="3.5" fill="{color}"/>"##,
-                x = px(point.samples),
+                x = px(x_of(point)),
                 y = py(point.kl),
             );
         }
@@ -649,7 +711,7 @@ pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
         svg,
         r##"<line class="axis" x1="{x0}" y1="{y1}" x2="{x1}" y2="{y1}"/>
 <line class="axis" x1="{x0}" y1="{y0}" x2="{x0}" y2="{y1}"/>
-<text class="label" x="{xmid:.1}" y="{yaxis:.1}" text-anchor="middle">training samples</text>
+<text class="label" x="{xmid:.1}" y="{yaxis:.1}" text-anchor="middle">{xlabel}</text>
 <text class="label" transform="translate(26,{ymid:.1}) rotate(-90)" text-anchor="middle">holdout kl</text>
 </svg>
 "##,
@@ -660,6 +722,10 @@ pub fn scaling_svg(points: &[ScalingPoint<'_>], title: &str) -> String {
         xmid = (x0 + x1) / 2.0,
         ymid = (y0 + y1) / 2.0,
         yaxis = HEIGHT - 20.0,
+        xlabel = match x_axis {
+            XAxis::Samples => "training samples",
+            XAxis::Epochs => "epochs",
+        },
     );
     svg
 }
@@ -674,4 +740,127 @@ fn thousands(value: usize) -> String {
         out.push(ch);
     }
     out
+}
+
+/// One comparison in a claim figure: a measured value against the value it is
+/// claimed to beat, both holdout KL on the same holdout.
+#[derive(Debug, Clone, Copy)]
+pub struct ClaimPoint<'a> {
+    /// What the row says.
+    pub label: &'a str,
+    /// The measured value.
+    pub value: f64,
+    /// The value it is compared against.
+    pub reference: f64,
+}
+
+/// Renders rows of (reference, measured) pairs as a dot plot.
+///
+/// A claim in this project is a delta against a reference on the same holdout,
+/// so the figure is a row per claim: a hollow circle at the reference, a filled
+/// circle at the measurement, the signed delta printed beside it, and one shared
+/// KL axis. Reading down the column tells the reader whether every claim moves
+/// the same way, which no single run's curve can.
+pub fn compare_svg(points: &[ClaimPoint<'_>], title: &str) -> String {
+    assert!(!points.is_empty(), "a figure needs at least one claim");
+    let label_width = 320.0;
+    let (x0, x1) = (label_width, WIDTH - RIGHT);
+    let (y0, y1) = (TOP, HEIGHT - BOTTOM);
+
+    let mut lo = f64::INFINITY;
+    let mut hi = f64::NEG_INFINITY;
+    for point in points {
+        lo = lo.min(point.value.min(point.reference));
+        hi = hi.max(point.value.max(point.reference));
+    }
+    let pad = ((hi - lo) * 0.12).max(1e-3);
+    let (lo, hi) = (lo - pad, hi + pad);
+
+    let px = |value: f64| x0 + (value - lo) / (hi - lo) * (x1 - x0);
+    let row = |index: usize| {
+        let height = (y1 - y0) / points.len() as f64;
+        y0 + height * (index as f64 + 0.5)
+    };
+
+    let mut svg = String::new();
+    let _ = write!(
+        svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">
+<style>
+.axis{{stroke:#444;stroke-width:1}}
+.grid{{stroke:#d8d8d8;stroke-width:1;stroke-dasharray:3 3}}
+.tick{{fill:#333;font-family:sans-serif;font-size:12px}}
+.label{{fill:#222;font-family:sans-serif;font-size:13px}}
+.title{{fill:#111;font-family:sans-serif;font-size:17px;font-weight:600}}
+.delta{{fill:#555;font-family:sans-serif;font-size:11px}}
+</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="title" x="{cx}" y="28" text-anchor="middle">{title}</text>
+"##,
+        cx = WIDTH / 2.0,
+        title = escape(title),
+    );
+
+    for tick in 0..=Y_TICKS {
+        let fraction = tick as f64 / Y_TICKS as f64;
+        let value = lo + (hi - lo) * fraction;
+        let x = px(value);
+        let _ = write!(
+            svg,
+            r##"<line class="grid" x1="{x:.1}" y1="{y0}" x2="{x:.1}" y2="{y1}"/>
+<text class="tick" x="{x:.1}" y="{ty:.1}" text-anchor="middle">{value:.3}</text>
+"##,
+            y0 = y0,
+            y1 = y1,
+            ty = y1 + 20.0,
+            value = value,
+        );
+    }
+
+    for (index, point) in points.iter().enumerate() {
+        let y = row(index);
+        let reference = px(point.reference);
+        let value = px(point.value);
+        let delta = point.value - point.reference;
+        let _ = write!(
+            svg,
+            r##"<line x1="{x0:.1}" y1="{y:.1}" x2="{x1:.1}" y2="{y:.1}" stroke="#eeeeee" stroke-width="1"/>
+<line x1="{reference:.1}" y1="{y:.1}" x2="{value:.1}" y2="{y:.1}" stroke="#9aa0a6" stroke-width="1.5"/>
+<circle cx="{reference:.1}" cy="{y:.1}" r="3.2" fill="none" stroke="#6b7280" stroke-width="1.2"/>
+<circle cx="{value:.1}" cy="{y:.1}" r="4" fill="{colour}"/>
+<text class="tick" x="{label_x:.1}" y="{label_y:.1}" text-anchor="end">{label}</text>
+<text class="delta" x="{value:.1}" y="{delta_y:.1}" text-anchor="middle">{delta:+.4}</text>
+"##,
+            x0 = x0,
+            x1 = x1,
+            y = y,
+            reference = reference,
+            value = value,
+            colour = if delta < 0.0 { "#1f6feb" } else { "#d1495b" },
+            label_x = x0 - 10.0,
+            label_y = y + 4.0,
+            delta_y = y - 9.0,
+            label = escape(point.label),
+            delta = delta,
+        );
+    }
+
+    let _ = write!(
+        svg,
+        r##"<line class="axis" x1="{x0}" y1="{y1}" x2="{x1}" y2="{y1}"/>
+<line class="axis" x1="{x0}" y1="{y0}" x2="{x0}" y2="{y1}"/>
+<text class="label" x="{xmid:.1}" y="{yaxis:.1}" text-anchor="middle">holdout kl</text>
+<text class="tick" x="{legend_x:.1}" y="{legend_y:.1}">hollow = reference, filled = measurement</text>
+</svg>
+"##,
+        x0 = x0,
+        x1 = x1,
+        y0 = y0,
+        y1 = y1,
+        xmid = (x0 + x1) / 2.0,
+        yaxis = HEIGHT - 20.0,
+        legend_x = x0 + 8.0,
+        legend_y = y0 - 10.0,
+    );
+    svg
 }

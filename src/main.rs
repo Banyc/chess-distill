@@ -195,6 +195,21 @@ struct PlotArgs {
     /// samples instead of a run history.
     #[arg(long)]
     scaling: Option<PathBuf>,
+    /// Claims table (`figure,label,value,reference`); draws dot plots.
+    #[arg(long)]
+    compare: Option<PathBuf>,
+    /// Which `figure` group of the claims table to draw.
+    #[arg(long)]
+    figure: Option<String>,
+    /// X axis of a scaling figure: `samples` or `epochs`.
+    #[arg(long, default_value = "samples")]
+    x: String,
+    /// Draw only this corpus size (positions) from the scaling table.
+    #[arg(long)]
+    corpus: Option<usize>,
+    /// Figure title; defaults to a description of the mode.
+    #[arg(long)]
+    title: Option<String>,
     /// Output SVG; defaults to `<first run>/loss.svg` or the table's stem.
     #[arg(long)]
     out: Option<PathBuf>,
@@ -205,7 +220,56 @@ struct ScalingRow {
     name: String,
     corpus: usize,
     samples: f64,
+    epochs: f64,
     kl: f64,
+}
+
+/// One row of the claims table.
+struct ClaimRow {
+    figure: String,
+    label: String,
+    value: f64,
+    reference: f64,
+}
+
+/// Reads `figure,label,value,reference`, skipping the header and comments.
+fn read_claims(path: &std::path::Path) -> Result<Vec<ClaimRow>> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading `{}`", path.display()))?;
+    let mut rows = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("figure,") {
+            continue;
+        }
+        let fields: Vec<&str> = line.split(',').map(str::trim).collect();
+        if fields.len() < 4 {
+            bail!(
+                "`{}` line {}: expected figure,label,value,reference",
+                path.display(),
+                index + 1
+            );
+        }
+        let number = |field: &str, what: &str| -> Result<f64> {
+            field.parse::<f64>().with_context(|| {
+                format!(
+                    "`{}` line {}: `{what}` is not a number",
+                    path.display(),
+                    index + 1
+                )
+            })
+        };
+        rows.push(ClaimRow {
+            figure: fields[0].to_string(),
+            label: fields[1].to_string(),
+            value: number(fields[2], "value")?,
+            reference: number(fields[3], "reference")?,
+        });
+    }
+    if rows.is_empty() {
+        bail!("`{}` has no rows", path.display());
+    }
+    Ok(rows)
 }
 
 /// Reads `run,corpus,samples,epochs,kl,...`, skipping the header and comments.
@@ -239,6 +303,7 @@ fn read_scaling(path: &std::path::Path) -> Result<Vec<ScalingRow>> {
             name: fields[0].to_string(),
             corpus: number(fields[1], "corpus")? as usize,
             samples: number(fields[2], "samples")?,
+            epochs: number(fields[3], "epochs")?,
             kl: number(fields[4], "kl")?,
         });
     }
@@ -327,26 +392,78 @@ fn main() -> Result<()> {
         }
         Command::Play(args) => play::run_uci(&args.checkpoint, &args.device, args.temperature),
         Command::Plot(args) => {
+            if let Some(table) = &args.compare {
+                let rows: Vec<ClaimRow> = read_claims(table)?
+                    .into_iter()
+                    .filter(|row| {
+                        args.figure
+                            .as_deref()
+                            .is_none_or(|figure| row.figure == figure)
+                    })
+                    .collect();
+                if rows.is_empty() {
+                    bail!(
+                        "`{}` has no rows for --figure {:?}",
+                        table.display(),
+                        args.figure
+                    );
+                }
+                let points: Vec<plot::ClaimPoint<'_>> = rows
+                    .iter()
+                    .map(|row| plot::ClaimPoint {
+                        label: &row.label,
+                        value: row.value,
+                        reference: row.reference,
+                    })
+                    .collect();
+                let title = args.title.clone().unwrap_or_else(|| {
+                    format!("claim: {}", args.figure.as_deref().unwrap_or("all"))
+                });
+                let out = args
+                    .out
+                    .clone()
+                    .unwrap_or_else(|| table.with_extension("svg"));
+                std::fs::write(&out, plot::compare_svg(&points, &title))
+                    .with_context(|| format!("writing `{}`", out.display()))?;
+                eprintln!("wrote {} ({} rows)", out.display(), points.len());
+                return Ok(());
+            }
             if let Some(table) = &args.scaling {
-                let rows = read_scaling(table)?;
+                let axis = match args.x.as_str() {
+                    "samples" => plot::XAxis::Samples,
+                    "epochs" => plot::XAxis::Epochs,
+                    other => bail!("--x must be `samples` or `epochs`, not `{other}`"),
+                };
+                let rows: Vec<ScalingRow> = read_scaling(table)?
+                    .into_iter()
+                    .filter(|row| args.corpus.is_none_or(|corpus| row.corpus == corpus))
+                    .collect();
                 let points: Vec<plot::ScalingPoint<'_>> = rows
                     .iter()
                     .map(|row| plot::ScalingPoint {
                         name: &row.name,
                         corpus: row.corpus,
                         samples: row.samples,
+                        epochs: row.epochs,
                         kl: row.kl,
                     })
                     .collect();
+                let title = args
+                    .title
+                    .clone()
+                    .unwrap_or_else(|| match (axis, args.corpus) {
+                        (plot::XAxis::Epochs, _) => "holdout kl against epochs".to_string(),
+                        (_, Some(corpus)) => {
+                            format!("holdout kl against samples, {corpus} positions")
+                        }
+                        _ => "holdout kl against training samples".to_string(),
+                    });
                 let out = args
                     .out
                     .clone()
                     .unwrap_or_else(|| table.with_extension("svg"));
-                std::fs::write(
-                    &out,
-                    plot::scaling_svg(&points, "holdout kl against training samples"),
-                )
-                .with_context(|| format!("writing `{}`", out.display()))?;
+                std::fs::write(&out, plot::scaling_svg(&points, &title, axis))
+                    .with_context(|| format!("writing `{}`", out.display()))?;
                 eprintln!("wrote {} ({} points)", out.display(), points.len());
                 return Ok(());
             }
