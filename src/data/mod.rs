@@ -4,11 +4,13 @@
 //! teacher parameters in its header so the target distribution can be
 //! recomputed (and re-tempered) at training time.
 
+pub mod gap;
 pub mod generate;
 pub mod loader;
 pub mod sample;
 pub mod shard;
 
+pub use gap::{GapSummary, teacher_gap};
 pub use generate::{GenerateConfig, generate};
 pub use loader::Batcher;
 pub use sample::{Batch, Sample};

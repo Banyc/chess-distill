@@ -26,6 +26,8 @@ enum Command {
     Train(TrainArgs),
     /// Score a checkpoint on a directory of shards.
     Eval(EvalArgs),
+    /// Compare two teacher label sets on the same positions.
+    TeacherGap(TeacherGapArgs),
     /// Score a checkpoint on the GPU, through burn and Vulkan.
     #[cfg(feature = "gpu")]
     EvalGpu(EvalGpuArgs),
@@ -36,6 +38,8 @@ enum Command {
     Merge(MergeArgs),
     /// Serve a checkpoint over UCI.
     Play(PlayArgs),
+    /// Play a match against Stockfish and report the score.
+    Match(MatchArgs),
     /// Draw a run's loss curve from its metrics.csv.
     Plot(PlotArgs),
 }
@@ -101,6 +105,16 @@ struct TrainArgs {
     /// Checkpoint to continue from instead of a fresh initialisation.
     #[arg(long)]
     resume: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct TeacherGapArgs {
+    /// First shard directory; its labels are the `a` side of the divergence.
+    #[arg(long)]
+    a: PathBuf,
+    /// Second shard directory; must describe the same positions.
+    #[arg(long)]
+    b: PathBuf,
 }
 
 #[derive(Debug, clap::Args)]
@@ -184,6 +198,37 @@ struct PlayArgs {
     /// one move from the policy's softmax.
     #[arg(long, default_value_t = 0.0)]
     temperature: f64,
+}
+
+#[derive(Debug, clap::Args)]
+struct MatchArgs {
+    /// Checkpoint directory written by `train`.
+    #[arg(long)]
+    checkpoint: PathBuf,
+    /// Stockfish binary to play against.
+    #[arg(long, default_value = "/usr/bin/stockfish")]
+    stockfish: PathBuf,
+    /// Stockfish skill level, 0..=20.
+    #[arg(long, default_value_t = 0)]
+    skill: u8,
+    /// Milliseconds the opponent may spend per move.
+    #[arg(long, default_value_t = 20)]
+    movetime: u64,
+    /// Games to play; the model is white in even ones.
+    #[arg(long, default_value_t = 200)]
+    games: usize,
+    /// Random opening plies before the engines take over.
+    #[arg(long, default_value_t = 8)]
+    opening_plies: usize,
+    /// Adjudicate a draw after this many plies.
+    #[arg(long, default_value_t = 200)]
+    max_plies: usize,
+    /// Seed for the random openings.
+    #[arg(long, default_value_t = 7)]
+    seed: u64,
+    /// `cpu`, `cuda` or `metal`.
+    #[arg(long, default_value = "cpu")]
+    device: String,
 }
 
 #[derive(Debug, clap::Args)]
@@ -343,6 +388,11 @@ fn main() -> Result<()> {
                 args.resume.as_deref(),
             )
         }
+        Command::TeacherGap(args) => {
+            let gap = chess_distill::data::teacher_gap(&args.a, &args.b)?;
+            println!("{}", gap.line());
+            Ok(())
+        }
         Command::Eval(args) => {
             let summary =
                 train::evaluate(&args.data, &args.checkpoint, args.batch_size, &args.device)?;
@@ -391,6 +441,32 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Play(args) => play::run_uci(&args.checkpoint, &args.device, args.temperature),
+        Command::Match(args) => {
+            let device = chess_distill::parse_device(&args.device)?;
+            let net = chess_distill::model::PolicyNet::load(&args.checkpoint, &device)?;
+            let mut engine = chess_distill::play::arena::Engine::spawn(
+                &args.stockfish,
+                args.skill,
+                args.movetime,
+            )?;
+            eprintln!(
+                "model {} against {} at skill {}, {} ms per move",
+                args.checkpoint.display(),
+                args.stockfish.display(),
+                args.skill,
+                args.movetime
+            );
+            let config = chess_distill::play::arena::MatchConfig {
+                games: args.games,
+                opening_plies: args.opening_plies,
+                max_plies: args.max_plies,
+                seed: args.seed,
+            };
+            let outcome =
+                chess_distill::play::arena::play_match(&net, &device, &mut engine, &config)?;
+            println!("{}", outcome.line());
+            Ok(())
+        }
         Command::Plot(args) => {
             if let Some(table) = &args.compare {
                 let rows: Vec<ClaimRow> = read_claims(table)?

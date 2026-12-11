@@ -124,7 +124,7 @@ fn legal_logits(net: &PolicyNet, position: &Position, device: &Device) -> Result
 }
 
 /// The move the engine plays: the decoding rule, applied to the policy.
-fn choose_move(
+pub fn choose_move(
     net: &PolicyNet,
     position: &Position,
     device: &Device,

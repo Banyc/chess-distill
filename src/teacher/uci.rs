@@ -102,6 +102,29 @@ impl Stockfish {
         Ok(scored)
     }
 
+    /// Fixes the playing strength, which is what a match opponent uses.
+    pub fn set_skill(&mut self, level: u8) -> Result<()> {
+        self.send(&format!("setoption name Skill Level value {level}"))?;
+        self.send("isready")?;
+        self.wait_for("readyok")
+    }
+
+    /// Plays one move at `movetime_ms` and returns it in UCI notation.
+    pub fn play_move(&mut self, fen: &str, movetime_ms: u64) -> Result<String> {
+        self.send(&format!("position fen {fen}"))?;
+        self.send(&format!("go movetime {movetime_ms}"))?;
+        loop {
+            let line = self.read_line()?;
+            if let Some(rest) = line.trim().strip_prefix("bestmove ") {
+                let mv = rest.split_whitespace().next().unwrap_or("").to_string();
+                if mv.is_empty() || mv == "0000" {
+                    bail!("stockfish reported no move in `{fen}`");
+                }
+                return Ok(mv);
+            }
+        }
+    }
+
     fn send(&mut self, command: &str) -> Result<()> {
         writeln!(self.stdin, "{command}").context("writing to Stockfish")?;
         self.stdin.flush().context("flushing Stockfish stdin")
