@@ -85,9 +85,19 @@ sinusoid position encoding landed, kept because their numbers are quoted).
 | `240k-d8-ladder-874k` | 1.5468 | depth 8 at the same budget |
 | `1192k-ladder-4339k` | 1.1944 | past the corpus knee |
 
-## Figures: `fig-*.svg`
+## Figures: `figures/fig-*.svg`
 
-`fig-loss-early.svg` is the loss and KL of the pre-encoding runs; `fig-loss-792k-ladder.svg`
-is the 792k ladder alone; `fig-loss-ladder.svg` puts four ladder runs on one
-axes; `fig-scaling.svg` draws holdout KL against training samples from
-`ladder.csv`, one colour per corpus.
+Two tables feed the figures, and both are tracked beside them: `ladder.csv` is
+one row per measured holdout line (`run,corpus,samples,epochs,kl,...`), and
+`claims.csv` is one row per claim (`figure,label,value,reference`), where the
+reference is the line the claim is measured against.
+
+| figure | mode | what it draws |
+|---|---|---|
+| `fig-loss-early.svg` | `plot --run ...` | loss and KL of the pre-encoding runs |
+| `fig-loss-792k-ladder.svg` | `plot --run ...` | the 792k ladder alone |
+| `fig-loss-ladder.svg` | `plot --run ...` | four ladder runs on one axes |
+| `fig-steps-72k.svg` | `plot --scaling --corpus 72000` | KL against samples, 72k only |
+| `fig-scaling.svg` | `plot --scaling` | KL against samples, one colour per corpus |
+| `fig-scaling-epochs.svg` | `plot --scaling --x epochs` | the same lines against epochs |
+| `fig-claim-*.svg` | `plot --compare --figure <name>` | one row per claim: hollow reference, filled measurement, signed delta |

@@ -32,7 +32,7 @@ sample budget, one holdout, one lever per run.
 is scored on the same 2,000 positions; the `train samples` column counts what
 the optimizer saw, not what the eval read.
 
-![loss and KL, running means](fig-loss-early.svg)
+![loss and KL, running means](figures/fig-loss-early.svg)
 
 ## Ranking
 
@@ -409,6 +409,36 @@ Clocks: 0.274 s/step (phase A), 0.229 (B), 0.183 and 0.182 (the two depth arms),
 one exceeded the shell window; `run.txt` records it and the sample count is
 unaffected unless noted.
 
+## Figures
+
+Every conclusion above is a delta on the same 2,000 positions, so every figure is
+drawn from the same two tables: `ladder.csv` (one row per measured holdout line)
+and `claims.csv` (one row per claim, with the value it is measured against).
+`figures/fig-claim-*.svg` draw a hollow circle at the reference and a filled one
+at the measurement; the shared axis makes the sizes comparable across claims.
+
+| conclusion | figure | what it shows |
+|---|---|---|
+| steps pay, then stop | `figures/fig-steps-72k.svg` | 72k corpus: 1.6281 → 1.5997 → 1.5963 over 192k → 384k → 768k samples |
+| a larger corpus at a fixed budget does not pay | `figures/fig-claim-fixed-budget.svg` | 72k 1.6281 against 312k 1.6559 at 192k samples |
+| sinusoids beat a learned position table | `figures/fig-claim-encoding.svg` | 1.6739 → 1.6281, with 8,192 fewer parameters |
+| the last-two average pays | `figures/fig-claim-merge.svg` | 1.5690 → 1.5571 at 768k samples |
+| capacity does not pay | `figures/fig-claim-capacity.svg` | 2.78× and 2.68× parameters at 192k, 768k and 2,496k samples |
+| repetition exhausts | `figures/fig-claim-repetition.svg` | 1.5675 → 1.5899 on the fourth dose |
+| the seed spread | `figures/fig-claim-seeds.svg` | 1.5468/1.5733 and 1.2275/1.2664 |
+| teacher depth is not the currency | `figures/fig-claim-depth.svg` | depth 10 1.5377 against depth 8 1.5468 at 874k samples |
+| positions, not schedule | `figures/fig-claim-confound.svg` | 552k 1.2882 against 792k 1.2275 at 2,496,000 samples |
+| the corpus knee | `figures/fig-claim-knee.svg` | 1,192,000 positions 1.1944 against 792k 1.1672 at 3.64 epochs |
+| the corpus effect across the ladder | `figures/fig-scaling.svg` | 16 measured lines, one colour per corpus, KL against samples |
+| epochs saturate per corpus | `figures/fig-scaling-epochs.svg` | the same lines against epochs: 72k turns up at 21.3, 552k and 792k still fall |
+| a run's own shape | `figures/fig-loss-*.svg` | per-step loss under its running mean, KL dashed |
+
+![capacity at three sample budgets](figures/fig-claim-capacity.svg)
+
+![holdout KL against training samples, one colour per corpus](figures/fig-scaling.svg)
+
+![holdout KL against epochs](figures/fig-scaling-epochs.svg)
+
 ## Files
 
 Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
@@ -421,11 +451,8 @@ count). `72k-ladder-768k-avg/` trains nothing, so it holds `eval.txt`,
 under `docs/runs/` and `checkpoints/` — together with the table that maps the
 pre-rename directories onto it.
 
-`fig-loss-early.svg` draws the loss and the KL as 19-step exponential running means, one
-colour per run. `fig-loss-792k-ladder.svg` is that figure for the 792k ladder alone,
-`fig-loss-ladder.svg` puts the four ladder runs on one, and `fig-scaling.svg`
-draws holdout KL against training samples — one colour per corpus, straight from
-`ladder.csv` — which is the figure that shows a corpus paying at equal samples.
+Everything a reader may want to look at rather than read is in `figures/`; the
+section above gives the figure that carries each conclusion.
 
 ## Reproduce
 
@@ -461,11 +488,29 @@ chess-distill train --data data/corpus-72k --model-config configs/model/wide.tom
 chess-distill eval --data data/holdout-d10-2k --checkpoint checkpoints/72k-ladder-192k-pre/final
 
 # figures: one run's history, the ladder comparison, and the scaling curve
-chess-distill plot --run docs/runs/792k-ladder-2496k --out docs/runs/fig-loss-792k-ladder.svg
+chess-distill plot --run docs/runs/792k-ladder-2496k \
+    --out docs/runs/figures/fig-loss-792k-ladder.svg
 chess-distill plot --run docs/runs/552k-slow-1744k --run docs/runs/792k-ladder-2496k \
     --run docs/runs/792k-d256-2496k --run docs/runs/792k-ladder-2496k-seed2 \
-    --out docs/runs/fig-loss-ladder.svg
-chess-distill plot --scaling docs/runs/ladder.csv --out docs/runs/fig-scaling.svg
+    --out docs/runs/figures/fig-loss-ladder.svg
+chess-distill plot --run docs/runs/12k-ladder-38k-pre --run docs/runs/12k-ladder-192k-pre \
+    --run docs/runs/72k-ladder-192k-pre --run docs/runs/72k-d256-192k-pre \
+    --out docs/runs/figures/fig-loss-early.svg
+
+# the scaling figures, straight from the measured table
+chess-distill plot --scaling docs/runs/ladder.csv \
+    --out docs/runs/figures/fig-scaling.svg
+chess-distill plot --scaling docs/runs/ladder.csv --x epochs \
+    --out docs/runs/figures/fig-scaling-epochs.svg
+chess-distill plot --scaling docs/runs/ladder.csv --corpus 72000 \
+    --out docs/runs/figures/fig-steps-72k.svg
+
+# one claim figure per row group of claims.csv
+for claim in capacity depth encoding merge fixed-budget confound repetition \
+    seeds knee; do
+    chess-distill plot --compare docs/runs/claims.csv --figure "$claim" \
+        --out "docs/runs/figures/fig-claim-$claim.svg"
+done
 ```
 
 ## What this does not settle

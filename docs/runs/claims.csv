@@ -1,0 +1,16 @@
+# One row per claim's measurement. figure,label,value,reference.
+# value and reference are holdout KL on the same 2,000 positions; reference is
+# the line the claim is measured against. Labels avoid commas so the columns
+# stay three-wide.
+capacity,2.78x params at 192k samples,1.6712,1.6739
+capacity,2.68x params at 768k samples,1.5989,1.5468
+capacity,2.68x params at 2496k samples,1.5113,1.2275
+depth,depth 10 at 874k samples (240k positions),1.5377,1.5468
+encoding,sinusoids at 192k samples (812805 params),1.6281,1.6739
+merge,last-two average at 768k samples,1.5571,1.5690
+fixed-budget,312k positions at 192k samples,1.6559,1.6281
+confound,552k positions through the 792k ladder,1.2882,1.2275
+repetition,fourth dose on 72k positions (1536k samples),1.5899,1.5675
+seeds,fresh 312k ladder (768k samples),1.5733,1.5468
+seeds,fresh 792k ladder (2496k samples),1.2664,1.2275
+knee,1192k positions at 3.64 epochs,1.1944,1.1672

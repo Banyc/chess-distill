@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+<style>
+.axis{stroke:#444;stroke-width:1}
+.grid{stroke:#d8d8d8;stroke-width:1;stroke-dasharray:3 3}
+.tick{fill:#333;font-family:sans-serif;font-size:12px}
+.label{fill:#222;font-family:sans-serif;font-size:13px}
+.title{fill:#111;font-family:sans-serif;font-size:17px;font-weight:600}
+.trend{fill:none;stroke-width:1.2;opacity:0.75}
+</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="title" x="480" y="28" text-anchor="middle">holdout kl against epochs</text>
+<line class="grid" x1="78" y1="478.0" x2="932" y2="478.0"/>
+<text class="tick" x="70" y="482.0" text-anchor="end">1.133</text>
+<line class="grid" x1="78" y1="393.6" x2="932" y2="393.6"/>
+<text class="tick" x="70" y="397.6" text-anchor="end">1.232</text>
+<line class="grid" x1="78" y1="309.2" x2="932" y2="309.2"/>
+<text class="tick" x="70" y="313.2" text-anchor="end">1.332</text>
+<line class="grid" x1="78" y1="224.8" x2="932" y2="224.8"/>
+<text class="tick" x="70" y="228.8" text-anchor="end">1.432</text>
+<line class="grid" x1="78" y1="140.4" x2="932" y2="140.4"/>
+<text class="tick" x="70" y="144.4" text-anchor="end">1.531</text>
+<line class="grid" x1="78" y1="56.0" x2="932" y2="56.0"/>
+<text class="tick" x="70" y="60.0" text-anchor="end">1.631</text>
+<line class="grid" x1="78.0" y1="56" x2="78.0" y2="478"/>
+<text class="tick" x="78.0" y="498.0" text-anchor="middle">0.0</text>
+<line class="grid" x1="220.3" y1="56" x2="220.3" y2="478"/>
+<text class="tick" x="220.3" y="498.0" text-anchor="middle">3.5</text>
+<line class="grid" x1="362.7" y1="56" x2="362.7" y2="478"/>
+<text class="tick" x="362.7" y="498.0" text-anchor="middle">7.1</text>
+<line class="grid" x1="505.0" y1="56" x2="505.0" y2="478"/>
+<text class="tick" x="505.0" y="498.0" text-anchor="middle">10.7</text>
+<line class="grid" x1="647.3" y1="56" x2="647.3" y2="478"/>
+<text class="tick" x="647.3" y="498.0" text-anchor="middle">14.2</text>
+<line class="grid" x1="789.7" y1="56" x2="789.7" y2="478"/>
+<text class="tick" x="789.7" y="498.0" text-anchor="middle">17.8</text>
+<line class="grid" x1="932.0" y1="56" x2="932.0" y2="478"/>
+<text class="tick" x="932.0" y="498.0" text-anchor="middle">21.3</text>
+<polyline class="trend" stroke="#1f6feb" points="507.0,85.1 719.5,109.5 932.0,90.5"/>
+<circle cx="507.0" cy="85.1" r="3.5" fill="#1f6feb"/>
+<circle cx="719.5" cy="109.5" r="3.5" fill="#1f6feb"/>
+<circle cx="932.0" cy="90.5" r="3.5" fill="#1f6feb"/>
+<circle cx="223.9" cy="127.1" r="3.5" fill="#d1495b"/>
+<circle cx="223.9" cy="134.8" r="3.5" fill="#2a9d8f"/>
+<polyline class="trend" stroke="#8a4fbd" points="178.2,127.1 226.3,161.3"/>
+<circle cx="178.2" cy="127.1" r="3.5" fill="#8a4fbd"/>
+<circle cx="178.2" cy="104.6" r="3.5" fill="#8a4fbd"/>
+<circle cx="226.3" cy="161.3" r="3.5" fill="#8a4fbd"/>
+<polyline class="trend" stroke="#e08a1e" points="176.6,169.0 204.7,206.8 258.4,346.3"/>
+<circle cx="176.6" cy="169.0" r="3.5" fill="#e08a1e"/>
+<circle cx="204.7" cy="206.8" r="3.5" fill="#e08a1e"/>
+<circle cx="258.4" cy="346.3" r="3.5" fill="#e08a1e"/>
+<polyline class="trend" stroke="#4a4a4a" points="204.3,397.8 223.9,448.9"/>
+<circle cx="204.3" cy="397.8" r="3.5" fill="#4a4a4a"/>
+<circle cx="204.3" cy="364.8" r="3.5" fill="#4a4a4a"/>
+<circle cx="204.3" cy="157.2" r="3.5" fill="#4a4a4a"/>
+<circle cx="223.9" cy="448.9" r="3.5" fill="#4a4a4a"/>
+<circle cx="223.9" cy="425.8" r="3.5" fill="#b0207a"/>
+<circle cx="714" cy="72" r="3.5" fill="#1f6feb"/>
+<text class="tick" x="726" y="76">72,000 positions</text>
+<circle cx="714" cy="90" r="3.5" fill="#d1495b"/>
+<text class="tick" x="726" y="94">240,000 positions</text>
+<circle cx="714" cy="108" r="3.5" fill="#2a9d8f"/>
+<text class="tick" x="726" y="112">240,200 positions</text>
+<circle cx="714" cy="126" r="3.5" fill="#8a4fbd"/>
+<text class="tick" x="726" y="130">312,000 positions</text>
+<circle cx="714" cy="144" r="3.5" fill="#e08a1e"/>
+<text class="tick" x="726" y="148">552,000 positions</text>
+<circle cx="714" cy="162" r="3.5" fill="#4a4a4a"/>
+<text class="tick" x="726" y="166">792,000 positions</text>
+<circle cx="714" cy="180" r="3.5" fill="#b0207a"/>
+<text class="tick" x="726" y="184">1,192,000 positions</text>
+<line class="axis" x1="78" y1="478" x2="932" y2="478"/>
+<line class="axis" x1="78" y1="56" x2="78" y2="478"/>
+<text class="label" x="505.0" y="520.0" text-anchor="middle">epochs</text>
+<text class="label" transform="translate(26,267.0) rotate(-90)" text-anchor="middle">holdout kl</text>
+</svg>
