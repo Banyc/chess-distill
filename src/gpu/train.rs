@@ -211,6 +211,19 @@ impl Net {
     }
 }
 
+/// The GPU path runs on Vulkan and nothing else, so a config that names another
+/// device is refused rather than silently ignored: a run file that says `cpu`
+/// under `train-gpu` is a mixed signal about which backend produced the numbers.
+pub fn require_vulkan(config: &TrainConfig) -> Result<()> {
+    match config.device.as_str() {
+        "vulkan" => Ok(()),
+        other => bail!(
+            "train-gpu runs on vulkan, but the config says device = {other:?}; \
+             set device = \"vulkan\" for a GPU run, or use train for a CPU run"
+        ),
+    }
+}
+
 /// Trains a network on the shards in `data_dir` on the GPU.
 ///
 /// `resume` continues from a checkpoint directory instead of a fresh
@@ -226,6 +239,7 @@ pub fn train(
     if config.batch_size == 0 || config.steps == 0 {
         bail!("batch_size and steps must be positive");
     }
+    require_vulkan(config)?;
     let device = Device::vulkan(burn::tensor::DeviceKind::IntegratedGpu(0)).autodiff();
     eprintln!("device: {device:?}");
     let mut net = match resume {
@@ -355,5 +369,25 @@ mod tests {
             .unwrap();
         assert_eq!(before, after);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_gpu_config_must_name_vulkan() {
+        let mut config = TrainConfig {
+            batch_size: 1,
+            steps: 1,
+            lr: 1e-3,
+            warmup_steps: 1,
+            weight_decay: 0.0,
+            log_every: 1,
+            save_every: 1,
+            device: "cpu".to_string(),
+        };
+        assert!(
+            require_vulkan(&config).is_err(),
+            "a gpu run must not accept device = cpu"
+        );
+        config.device = "vulkan".to_string();
+        assert!(require_vulkan(&config).is_ok());
     }
 }

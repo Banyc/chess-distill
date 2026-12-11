@@ -22,6 +22,14 @@ the 16-thread CPU for the 72k-ladder-192k-pre configuration, with the same holdo
 schedule restarts at step 1, so it is a warm start, not a restore of the
 optimiser's state.
 
+`train-gpu` requires `device = "vulkan"` in the train config and refuses any
+other value, and `train` (candle) accepts `cpu`, `cuda` or `metal` and rejects
+`vulkan`. Before this, the field was simply ignored on the GPU path, so every
+GPU run's config said `cpu` while its numbers came from the Radeon — a signal
+about the wrong backend. The configs under `docs/runs/` now follow the split:
+the four pre-encoding runs and `72k-slow-1536k-cpu` say `cpu`, every other run
+says `vulkan`.
+
 ## The numbers
 
 The same corpus, batch size, steps, schedule and initialisers on both backends,

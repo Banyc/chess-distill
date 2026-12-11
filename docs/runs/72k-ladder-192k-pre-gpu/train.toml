@@ -6,4 +6,4 @@ warmup_steps = 500
 weight_decay = 0.01
 log_every = 100
 save_every = 1000
-device = "cpu"
+device = "vulkan"
