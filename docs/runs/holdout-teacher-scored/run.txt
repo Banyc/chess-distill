@@ -1,0 +1,12 @@
+command:    chess-distill eval --data data/holdout-d10-2k --checkpoint checkpoints/792k-slow-2880k/final --device cpu
+            chess-distill eval --data data/holdout-d8-2k  --checkpoint checkpoints/792k-slow-2880k/final --device cpu
+reading:    the same checkpoint, the same 2,000 positions, two teachers for the score
+            holdout-d10-2k  loss 2.0481  entropy 0.8809  kl 1.1672  overlap 0.2509  top1 0.4515  value 0.1589
+            holdout-d8-2k   loss 2.0697  entropy 0.8795  kl 1.1902  overlap 0.2488  top1 0.4540  value 0.1548
+verdict:    scoring against the teacher the corpus mostly carries does not lower the measured
+            KL - it raises it by 0.0230, which is 0.6x the 0.0389 seed spread. The student's
+            distance to the depth-10 teacher (1.1672) and to the depth-8 one (1.1902) differ by
+            the size of noise, while the two teachers are 0.4014 nats apart (noise-floor/gap.txt).
+            So the label-depth mismatch is not what limits the student: it is nearer to neither
+            teacher than they are to each other, and moving the scoring teacher barely moves the
+            number. The 0.4014 floor is a property of the optimum, not of this student.

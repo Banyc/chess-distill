@@ -1,0 +1,3 @@
+positions 2000 loss 2.0481 entropy 0.8809 kl 1.1672 overlap 0.2509 top1 0.4515 value 0.1589
+command:    /tmp/chess-distill-26 eval on checkpoint 792k-slow-2880k/final, once per holdout
+checkpoint: checkpoints/792k-slow-2880k/final (812,805 parameters, KL 1.1672 in its own eval.txt)

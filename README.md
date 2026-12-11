@@ -43,7 +43,7 @@ src/
     position.rs   FEN, legal moves, terminal positions
     mv.rs          index = ((from·64 + to)·5 + promotion), 20480 outputs
   encode/
-    planes.rs     26 planes of 64 values per position
+    planes.rs     34 planes of 64 values per position
   teacher/
     uci.rs        the Stockfish process, MultiPV lines, PV moves
     distribution.rs  scores → probabilities (softmax over centipawns)

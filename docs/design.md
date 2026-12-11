@@ -33,7 +33,7 @@ data, and the loss and play cannot select an illegal index.
 
 ## The input planes
 
-26 planes of 64 values, indexed `plane · 64 + square` with `a1 = 0` and
+34 planes of 64 values, indexed `plane · 64 + square` with `a1 = 0` and
 `h8 = 63`:
 
 | planes | content |
@@ -44,17 +44,32 @@ data, and the loss and play cannot select an illegal index.
 | 13–16 | castling rights: white kingside, white queenside, black kingside, black queenside |
 | 17–24 | en passant file, one-hot, all zero when the position has no en passant square |
 | 25 | halfmove clock / 100, capped at 1 |
+| 26–27 | squares attacked by a white / black piece |
+| 28–29 | squares attacked by a white / black pawn |
+| 30 | legal moves the side to move has from that square, over 27 |
+| 31 | a side-to-move piece there, attacked by the opponent |
+| 32 | an opponent piece there, attacked by the side to move |
+| 33 | material balance, white minus black, in pawns over 10, clamped |
 
 The encoding is lossless apart from the capped clock, and the first layer learns
 what to make of it. Piece planes are one-hot so that a piece's colour and role
 are never conflated by a magnitude.
 
+Planes 26–33 are one-ply facts about the same position: what attacks what, where
+the side to move can go, which of its pieces are attacked, which of the
+opponent's are, and the material count. They add nothing a search could not
+recover from the placement planes — they are there because a four-layer net
+reading placement alone has to recompute them, and it does not fully. Measured
+once at 48,000 samples on the 72,000-position corpus, adding them moved the
+holdout KL from 1.6765 to 1.4537 and the value error from 0.6949 to 0.1472
+(`docs/runs/planes-arms.md`), one seed per arm.
+
 ## The network
 
 ```
-planes [B, 26, 64]
-  transpose                       → [B, 64, 26]
-  dense(26 → d_model) per square  → [B, 64, d_model]
+planes [B, 34, 64]
+  transpose                       → [B, 64, 34]
+  dense(34 → d_model) per square  → [B, 64, d_model]
   + 2-D square encoding [64, d_model]          (fixed, no parameters)
 
 for each of n_layers:

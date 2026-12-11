@@ -1,0 +1,8 @@
+command:    chess-distill train --data data/corpus-72k --model-config configs/model/default.toml \
+              --train-config docs/runs/arm-34-plane/train.toml --out checkpoints/arm-34-plane
+device:     cpu (candle), 7 of 16 threads; run beside another training job, so the clock is not a
+            measurement and is not recorded
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 813829
+note:       34 planes: the 26 plus attack, pawn-attack, mobility, threat and material planes.
+            one seed, and the initialisation is unseeded, so this is one pair, not a spread.
