@@ -1,0 +1,2 @@
+model checkpoints/792k-slow-2880k/final against /usr/bin/stockfish at skill 0, 20 ms per move
+games 200 wins 15 draws 18 losses 167 score 0.120

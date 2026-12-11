@@ -1,0 +1,1 @@
+matched 1999 top1 0.6898 kl_ab 0.4014 kl_ba 0.3795 entropy_a 0.8807 entropy_b 0.8774 mass_outside_a 0.1002 mass_outside_b 0.0987

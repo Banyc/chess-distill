@@ -1,0 +1,13 @@
+command:    chess-distill match --checkpoint checkpoints/792k-slow-2880k/final \
+                --stockfish /usr/bin/stockfish --skill 0 --movetime 20 \
+                --games 200 --opening-plies 8 --max-plies 200 --seed 7 --device cpu
+model:      792k-slow-2880k (holdout kl 1.1672, 812,805 parameters, no search)
+opponent:   Stockfish, `Skill Level 0`, 20 ms per move, 1 thread, 16 MB hash
+games:      200, the model white in even games and black in odd ones
+openings:   8 random plies from the start position, seeded with 7
+adjudication: checkmate, stalemate, insufficient material, the fifty-move rule, or
+            200 plies from the opening (the last four are draws)
+result:     games 200 wins 15 draws 18 losses 167 score 0.120
+note:       no search on the model's side beyond the policy argmax, so this is the
+            policy at its raw strength; a score against skill 0 says the net is not
+            yet a match for a searching engine at its weakest setting.

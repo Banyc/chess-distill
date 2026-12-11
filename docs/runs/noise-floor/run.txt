@@ -1,0 +1,17 @@
+command:    chess-distill teacher-gap --a data/holdout-d10-2k --b data/holdout-d8-same
+data:       data/holdout-d10-2k (2,000 depth-10 positions, seed 2, skip 8 plies)
+            data/holdout-d8-same (the same 2,000 positions, depth 8)
+            the position walk is seeded (src/data/generate.rs picks legal moves from an Rng),
+            so depth does not change the positions: 2,000 of 2,000 FENs match.
+matched:    1,999 positions share at least one move between the two teachers
+reading:    top1 0.6898 - the two depths name the same best move 69% of the time
+            kl_ab 0.4014 = D_KL(depth 10 || depth 8), kl_ba 0.3795 the other way
+            entropy_a 0.8807, entropy_b 0.8774 - the two teachers are equally broad
+            mass_outside 0.1002 / 0.0987 - about 10% of each teacher's mass sits on a
+            move the other depth does not report at MultiPV 4
+verdict:    the label-noise floor for a depth-8-trained student scored against depth 10
+            is about 0.38-0.40 nats. The best student sits at 1.1672, so 34% of its
+            distance to the teacher is irreducible given these labels and 0.77 nats is
+            the model's own. The corpus is mostly depth 8, so on 31% of positions the
+            student is asked to match a teacher it never saw - which is what a hedging,
+            high-entropy student looks like.
