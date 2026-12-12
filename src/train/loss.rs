@@ -27,6 +27,11 @@ use crate::model::LegalLogits;
 
 /// Mean cross entropy between the teacher target and the model, over the batch.
 pub fn distillation_loss(logits: &LegalLogits, targets: &[Vec<f32>]) -> Result<Tensor> {
+    Ok(position_losses(logits, targets)?.mean_all()?)
+}
+
+/// Each position's cross entropy, in the batch's order.
+pub fn position_losses(logits: &LegalLogits, targets: &[Vec<f32>]) -> Result<Tensor> {
     check(logits, targets)?;
     let mut terms = Vec::with_capacity(targets.len());
     for (position, target) in targets.iter().enumerate() {
@@ -35,7 +40,7 @@ pub fn distillation_loss(logits: &LegalLogits, targets: &[Vec<f32>]) -> Result<T
         let log_probabilities = log_softmax(&slice, 0)?;
         terms.push(log_probabilities.broadcast_mul(&target.neg()?)?.sum_all()?);
     }
-    Ok(Tensor::stack(&terms, 0)?.mean_all()?)
+    Ok(Tensor::stack(&terms, 0)?)
 }
 
 /// Mean teacher entropy `H(p)` over the batch, in nats.
@@ -49,11 +54,18 @@ pub fn teacher_entropy(targets: &[Vec<f32>]) -> f32 {
     }
     let total: f64 = targets
         .iter()
-        .flat_map(|target| target.iter())
-        .filter(|probability| **probability > 0.0)
-        .map(|probability| -f64::from(*probability) * f64::from(*probability).ln())
+        .map(|target| f64::from(row_entropy(target)))
         .sum();
     (total / targets.len() as f64) as f32
+}
+
+/// One position's teacher entropy `H(p)`, in nats.
+pub fn row_entropy(target: &[f32]) -> f32 {
+    -target
+        .iter()
+        .filter(|probability| **probability > 0.0)
+        .map(|probability| f64::from(*probability) * f64::from(*probability).ln())
+        .sum::<f64>() as f32
 }
 
 /// Mean overlap `sum_k p_k q_k` and mean argmax agreement over the batch.
@@ -62,14 +74,30 @@ pub fn teacher_entropy(targets: &[Vec<f32>]) -> f32 {
 /// agreement is a step function of the logits and only says whether the model's
 /// first choice is the teacher's.
 pub fn overlap_and_top1(logits: &LegalLogits, targets: &[Vec<f32>]) -> Result<(f32, f32)> {
+    let (overlaps, hits) = per_position_overlap_top1(logits, targets)?;
+    let overlap = overlaps.iter().map(|o| f64::from(*o)).sum::<f64>() / overlaps.len() as f64;
+    let top1 = hits.iter().map(|h| f64::from(*h)).sum::<f64>() / hits.len() as f64;
+    Ok((overlap as f32, top1 as f32))
+}
+
+/// Each position's overlap and its argmax agreement (`1.0` or `0.0`).
+pub fn per_position_overlap_top1(
+    logits: &LegalLogits,
+    targets: &[Vec<f32>],
+) -> Result<(Vec<f32>, Vec<f32>)> {
     check(logits, targets)?;
     let mut overlaps = Vec::with_capacity(targets.len());
-    let mut hits = 0.0f32;
+    let mut hits = Vec::with_capacity(targets.len());
     for (position, row) in targets.iter().enumerate() {
         let slice = logits.position(position)?;
         let target = target_row(&slice, row)?;
         let model = softmax(&slice, 0)?;
-        overlaps.push(model.broadcast_mul(&target)?.sum_all()?);
+        overlaps.push(
+            model
+                .broadcast_mul(&target)?
+                .sum_all()?
+                .to_scalar::<f32>()?,
+        );
 
         let predicted = slice.argmax(0)?.to_scalar::<u32>()? as usize;
         let teacher = row
@@ -78,14 +106,9 @@ pub fn overlap_and_top1(logits: &LegalLogits, targets: &[Vec<f32>]) -> Result<(f
             .max_by(|(_, a), (_, b)| a.total_cmp(b))
             .map(|(index, _)| index)
             .unwrap_or(0);
-        if predicted == teacher {
-            hits += 1.0;
-        }
+        hits.push(if predicted == teacher { 1.0 } else { 0.0 });
     }
-    let overlap = Tensor::stack(&overlaps, 0)?
-        .mean_all()?
-        .to_scalar::<f32>()?;
-    Ok((overlap, hits / targets.len() as f32))
+    Ok((overlaps, hits))
 }
 
 /// Mean squared error between the value head and its targets.

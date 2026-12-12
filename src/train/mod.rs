@@ -30,7 +30,9 @@ pub fn forward(net: &PolicyNet, batch: &Batch) -> Result<Output> {
     }
 }
 
-pub use evaluate::{EvalDetail, EvalSummary, detail, evaluate};
+pub use evaluate::{
+    Bucket, EvalBuckets, EvalDetail, EvalOptions, EvalSummary, detail, entropy_buckets, evaluate,
+};
 pub use loss::{distillation_loss, overlap_and_top1, teacher_entropy, value_loss};
 
 /// Everything a run needs besides the model shape and the data.

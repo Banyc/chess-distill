@@ -142,6 +142,12 @@ struct EvalArgs {
     /// Also print the per-position decomposition of the overlap column.
     #[arg(long)]
     detail: bool,
+    /// Divides every logit before the loss; 1.0 is the model's own scale.
+    #[arg(long, default_value_t = 1.0)]
+    logit_scale: f32,
+    /// Report the means per teacher-entropy quantile; 0 reports none.
+    #[arg(long, default_value_t = 0)]
+    buckets: usize,
     /// Architecture variant; must agree with the checkpoint's recorded one.
     #[arg(long)]
     model: Option<String>,
@@ -507,9 +513,32 @@ fn main() -> Result<()> {
         Command::Eval(args) => {
             require_variant(&args.checkpoint, args.model.as_deref())?;
             require_encoding(&args.checkpoint, args.encoding.as_deref())?;
-            let summary =
-                train::evaluate(&args.data, &args.checkpoint, args.batch_size, &args.device)?;
-            println!("{}", summary.line());
+            let options = train::EvalOptions {
+                logit_scale: args.logit_scale,
+                buckets: args.buckets,
+            };
+            if args.buckets > 0 {
+                let (summary, buckets) = train::entropy_buckets(
+                    &args.data,
+                    &args.checkpoint,
+                    args.batch_size,
+                    &args.device,
+                    options,
+                )?;
+                println!("{}", summary.line());
+                for line in buckets.lines() {
+                    println!("{line}");
+                }
+            } else {
+                let summary = train::evaluate(
+                    &args.data,
+                    &args.checkpoint,
+                    args.batch_size,
+                    &args.device,
+                    options,
+                )?;
+                println!("{}", summary.line());
+            }
             if args.detail {
                 let detail =
                     train::detail(&args.data, &args.checkpoint, args.batch_size, &args.device)?;

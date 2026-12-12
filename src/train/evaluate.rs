@@ -12,10 +12,13 @@ use candle_core::Device;
 use candle_nn::ops::{log_softmax, softmax};
 
 use crate::data::Batcher;
-use crate::model::PolicyNet;
+use crate::model::{LegalLogits, PolicyNet};
 use crate::parse_device;
 
-use super::loss::{distillation_loss, overlap_and_top1, target_row, teacher_entropy, value_loss};
+use super::loss::{
+    distillation_loss, overlap_and_top1, per_position_overlap_top1, position_losses, row_entropy,
+    target_row, teacher_entropy, value_loss,
+};
 
 /// Per-position means over a shard directory.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -174,6 +177,84 @@ pub fn detail(
     })
 }
 
+/// How an evaluation reads a checkpoint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EvalOptions {
+    /// Divides every logit before the loss; `1.0` is the model's own scale.
+    pub logit_scale: f32,
+    /// Teacher-entropy quantiles to report the means over; `0` reports none.
+    pub buckets: usize,
+}
+
+impl EvalOptions {
+    /// The model's own logits and no bucket table.
+    pub const fn plain() -> Self {
+        Self {
+            logit_scale: 1.0,
+            buckets: 0,
+        }
+    }
+
+    fn validate(&self) -> Result<()> {
+        if !(self.logit_scale.is_finite() && self.logit_scale > 0.0) {
+            bail!(
+                "a logit scale must be positive and finite, not {}",
+                self.logit_scale
+            );
+        }
+        Ok(())
+    }
+}
+
+/// One teacher-entropy quantile of the holdout.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bucket {
+    /// Positions in the bucket.
+    pub positions: usize,
+    /// Mean teacher entropy, the bucket's own width.
+    pub entropy: f32,
+    /// Mean policy cross entropy.
+    pub loss: f32,
+    /// `loss - entropy`.
+    pub kl: f32,
+    /// Share whose best legal move is the teacher's.
+    pub top1: f32,
+    /// Mean `sum p q`.
+    pub overlap: f32,
+}
+
+/// The holdout split by teacher entropy, sharp first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EvalBuckets {
+    /// One entry per quantile.
+    pub buckets: Vec<Bucket>,
+}
+
+impl EvalBuckets {
+    /// One line per bucket, so the table can be diffed as a file.
+    pub fn lines(&self) -> Vec<String> {
+        let count = self.buckets.len();
+        self.buckets
+            .iter()
+            .enumerate()
+            .map(|(index, bucket)| {
+                format!(
+                    "bucket {}/{} positions {} entropy {:.4} loss {:.4} kl {:.4} top1 {:.4} \
+                     overlap {:.4}",
+                    index + 1,
+                    count,
+                    bucket.positions,
+                    bucket.entropy,
+                    bucket.loss,
+                    bucket.kl,
+                    bucket.top1,
+                    bucket.overlap
+                )
+            })
+            .collect()
+    }
+}
+
 /// Scores `checkpoint` on every record under `data_dir`.
 ///
 /// The batch means are weighted by batch length, so a short final batch does
@@ -183,32 +264,85 @@ pub fn evaluate(
     checkpoint: &Path,
     batch_size: usize,
     device_name: &str,
+    options: EvalOptions,
 ) -> Result<EvalSummary> {
+    Ok(load_and_score(data_dir, checkpoint, batch_size, device_name, options)?.0)
+}
+
+/// Scores `checkpoint` and splits the holdout into `options.buckets` quantiles
+/// of teacher entropy.
+pub fn entropy_buckets(
+    data_dir: &Path,
+    checkpoint: &Path,
+    batch_size: usize,
+    device_name: &str,
+    options: EvalOptions,
+) -> Result<(EvalSummary, EvalBuckets)> {
+    if options.buckets == 0 {
+        bail!("ask for at least one bucket");
+    }
+    let (summary, rows) = load_and_score(data_dir, checkpoint, batch_size, device_name, options)?;
+    Ok((summary, quantiles(rows, options.buckets)))
+}
+
+fn load_and_score(
+    data_dir: &Path,
+    checkpoint: &Path,
+    batch_size: usize,
+    device_name: &str,
+    options: EvalOptions,
+) -> Result<(EvalSummary, Vec<Row>)> {
     if batch_size == 0 {
         bail!("batch_size must be positive");
     }
+    options.validate()?;
     let device = parse_device(device_name)?;
     let net = PolicyNet::load(checkpoint, &device)?;
-    score(&net, &device, data_dir, batch_size)
+    score(&net, &device, data_dir, batch_size, options)
+}
+
+/// One position's row, filled only when a bucket table was asked for.
+struct Row {
+    entropy: f32,
+    loss: f32,
+    top1: f32,
+    overlap: f32,
 }
 
 /// Scores an already loaded network, which is what the tests use.
-pub fn score(
+fn score(
     net: &PolicyNet,
     device: &Device,
     data_dir: &Path,
     batch_size: usize,
-) -> Result<EvalSummary> {
+    options: EvalOptions,
+) -> Result<(EvalSummary, Vec<Row>)> {
     let mut batcher = Batcher::new(data_dir, net.encoding())?;
     let mut positions = 0usize;
     let (mut loss, mut entropy, mut overlap, mut top1, mut value) = (0f64, 0f64, 0f64, 0f64, 0f64);
+    let mut rows = Vec::new();
 
     while let Some(batch) = batcher.next_batch(batch_size, device)? {
         let output = super::forward(net, &batch)?;
-        let batch_loss = distillation_loss(&output.policy, &batch.target)?;
+        let policy = scale_logits(output.policy, options.logit_scale)?;
+        let batch_loss = distillation_loss(&policy, &batch.target)?;
         let batch_value = value_loss(&output.value, &batch.value)?;
         let batch_entropy = teacher_entropy(&batch.target);
-        let (batch_overlap, batch_top1) = overlap_and_top1(&output.policy, &batch.target)?;
+        let (batch_overlap, batch_top1) = overlap_and_top1(&policy, &batch.target)?;
+
+        if options.buckets > 0 {
+            let per_loss = position_losses(&policy, &batch.target)?.to_vec1::<f32>()?;
+            let (per_overlap, per_top1) = per_position_overlap_top1(&policy, &batch.target)?;
+            for index in 0..batch.len() {
+                let row_entropy = row_entropy(&batch.target[index]);
+                rows.push(Row {
+                    entropy: row_entropy,
+                    loss: per_loss[index],
+                    top1: per_top1[index],
+                    overlap: per_overlap[index],
+                });
+            }
+        }
 
         let count = batch.len() as f64;
         positions += batch.len();
@@ -225,15 +359,58 @@ pub fn score(
     let mean = |total: f64| (total / positions as f64) as f32;
     let loss = mean(loss);
     let entropy = mean(entropy);
-    Ok(EvalSummary {
-        positions,
-        loss,
-        entropy,
-        kl: loss - entropy,
-        overlap: mean(overlap),
-        top1: mean(top1),
-        value: mean(value),
+    Ok((
+        EvalSummary {
+            positions,
+            loss,
+            entropy,
+            kl: loss - entropy,
+            overlap: mean(overlap),
+            top1: mean(top1),
+            value: mean(value),
+        },
+        rows,
+    ))
+}
+
+/// Divides every logit by `scale`; `1.0` returns the model's own.
+fn scale_logits(policy: LegalLogits, scale: f32) -> Result<LegalLogits> {
+    if scale == 1.0 {
+        return Ok(policy);
+    }
+    Ok(LegalLogits {
+        values: policy.values.affine(1.0 / f64::from(scale), 0.0)?,
+        offsets: policy.offsets,
     })
+}
+
+/// Splits the rows into equal-count buckets, sharp teacher entropy first.
+fn quantiles(mut rows: Vec<Row>, count: usize) -> EvalBuckets {
+    rows.sort_by(|a, b| a.entropy.total_cmp(&b.entropy));
+    let total = rows.len();
+    let mut buckets = Vec::with_capacity(count);
+    for index in 0..count {
+        let start = index * total / count;
+        let end = (index + 1) * total / count;
+        let slice = &rows[start..end];
+        if slice.is_empty() {
+            continue;
+        }
+        let mean = |value: fn(&Row) -> f32| {
+            slice.iter().map(|row| f64::from(value(row))).sum::<f64>() / slice.len() as f64
+        };
+        let entropy = mean(|row| row.entropy) as f32;
+        let loss = mean(|row| row.loss) as f32;
+        buckets.push(Bucket {
+            positions: slice.len(),
+            entropy,
+            loss,
+            kl: loss - entropy,
+            top1: mean(|row| row.top1) as f32,
+            overlap: mean(|row| row.overlap) as f32,
+        });
+    }
+    EvalBuckets { buckets }
 }
 
 #[cfg(test)]
@@ -312,7 +489,7 @@ mod tests {
     #[test]
     fn evaluate_reports_the_training_loop_metrics() {
         let (data, checkpoint) = fixture("report");
-        let summary = evaluate(&data, &checkpoint, 2, "cpu").unwrap();
+        let summary = evaluate(&data, &checkpoint, 2, "cpu", EvalOptions::plain()).unwrap();
         assert_eq!(summary.positions, 3);
         assert!((summary.kl - (summary.loss - summary.entropy)).abs() < 1e-6);
 
@@ -357,7 +534,7 @@ mod tests {
     #[test]
     fn the_detail_split_reproduces_the_overlap() {
         let (data, checkpoint) = fixture("detail");
-        let summary = evaluate(&data, &checkpoint, 2, "cpu").unwrap();
+        let summary = evaluate(&data, &checkpoint, 2, "cpu", EvalOptions::plain()).unwrap();
         let detail = detail(&data, &checkpoint, 2, "cpu").unwrap();
 
         assert!(detail.student_entropy >= 0.0);
@@ -388,9 +565,9 @@ mod tests {
     #[test]
     fn the_batch_size_does_not_change_the_means() {
         let (data, checkpoint) = fixture("batch");
-        let whole = evaluate(&data, &checkpoint, 8, "cpu").unwrap();
-        let singles = evaluate(&data, &checkpoint, 1, "cpu").unwrap();
-        let ragged = evaluate(&data, &checkpoint, 2, "cpu").unwrap();
+        let whole = evaluate(&data, &checkpoint, 8, "cpu", EvalOptions::plain()).unwrap();
+        let singles = evaluate(&data, &checkpoint, 1, "cpu", EvalOptions::plain()).unwrap();
+        let ragged = evaluate(&data, &checkpoint, 2, "cpu", EvalOptions::plain()).unwrap();
         for other in [singles, ragged] {
             assert_eq!(other.positions, whole.positions);
             assert!((other.loss - whole.loss).abs() < 1e-5);
@@ -398,6 +575,87 @@ mod tests {
             assert!((other.overlap - whole.overlap).abs() < 1e-5);
             assert!((other.top1 - whole.top1).abs() < 1e-5);
             assert!((other.value - whole.value).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn the_buckets_reproduce_the_overall_means() {
+        let (data, checkpoint) = fixture("buckets");
+        let plain = evaluate(&data, &checkpoint, 2, "cpu", EvalOptions::plain()).unwrap();
+        let (summary, buckets) = entropy_buckets(
+            &data,
+            &checkpoint,
+            2,
+            "cpu",
+            EvalOptions {
+                logit_scale: 1.0,
+                buckets: 3,
+            },
+        )
+        .unwrap();
+
+        // One pass over the same positions: the summary cannot move.
+        assert_eq!(summary, plain);
+        assert_eq!(buckets.buckets.len(), 3);
+        let weighted = |value: fn(&Bucket) -> f32| {
+            buckets
+                .buckets
+                .iter()
+                .map(|bucket| f64::from(value(bucket)) * bucket.positions as f64)
+                .sum::<f64>()
+                / plain.positions as f64
+        };
+        assert!((weighted(|bucket| bucket.loss) as f32 - plain.loss).abs() < 1e-5);
+        assert!((weighted(|bucket| bucket.entropy) as f32 - plain.entropy).abs() < 1e-5);
+        assert!((weighted(|bucket| bucket.top1) as f32 - plain.top1).abs() < 1e-5);
+        assert!((weighted(|bucket| bucket.overlap) as f32 - plain.overlap).abs() < 1e-5);
+
+        // Sharp-first, so the buckets' own entropies may not fall.
+        for pair in buckets.buckets.windows(2) {
+            assert!(pair[0].entropy <= pair[1].entropy + 1e-6);
+        }
+        assert_eq!(buckets.lines().len(), 3);
+        assert!(buckets.lines()[0].starts_with("bucket 1/3"));
+    }
+
+    #[test]
+    fn top1_survives_a_positive_logit_scale() {
+        let (data, checkpoint) = fixture("scale");
+        let plain = evaluate(&data, &checkpoint, 2, "cpu", EvalOptions::plain()).unwrap();
+        let sharp = evaluate(
+            &data,
+            &checkpoint,
+            2,
+            "cpu",
+            EvalOptions {
+                logit_scale: 0.5,
+                buckets: 0,
+            },
+        )
+        .unwrap();
+        // A monotone rescaling cannot reorder logits, so the argmax column is
+        // the same; the distribution columns are not.
+        assert!((sharp.top1 - plain.top1).abs() < 1e-6);
+        assert!((sharp.loss - plain.loss).abs() > 1e-6);
+    }
+
+    #[test]
+    fn a_bad_logit_scale_is_refused() {
+        let (data, checkpoint) = fixture("bad-scale");
+        for scale in [-1.0f32, 0.0, f32::NAN, f32::INFINITY] {
+            let error = evaluate(
+                &data,
+                &checkpoint,
+                2,
+                "cpu",
+                EvalOptions {
+                    logit_scale: scale,
+                    buckets: 0,
+                },
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(error.contains("logit scale"), "{scale}: {error}");
         }
     }
 }

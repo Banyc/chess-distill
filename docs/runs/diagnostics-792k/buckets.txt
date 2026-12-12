@@ -1,0 +1,16 @@
+# assets/checkpoints/792k-slow-2880k/final on data/holdout-d10-2k, --buckets 4, quartiles by teacher entropy
+# tau 1.0
+bucket 1/4 positions 500 entropy 0.1705 loss 1.1736 kl 1.0031 top1 0.6660 overlap 0.4513
+bucket 2/4 positions 500 entropy 0.8224 loss 1.8565 kl 1.0341 top1 0.5040 overlap 0.2672
+bucket 3/4 positions 500 entropy 1.1831 loss 2.4303 kl 1.2471 top1 0.3440 overlap 0.1660
+bucket 4/4 positions 500 entropy 1.3476 loss 2.7320 kl 1.3844 top1 0.2920 overlap 0.1191
+# tau 0.7
+bucket 1/4 positions 500 entropy 0.1705 loss 1.1071 kl 0.9366 top1 0.6660 overlap 0.5391
+bucket 2/4 positions 500 entropy 0.8224 loss 1.9426 kl 1.1201 top1 0.5040 overlap 0.3277
+bucket 3/4 positions 500 entropy 1.1831 loss 2.6477 kl 1.4646 top1 0.3440 overlap 0.2024
+bucket 4/4 positions 500 entropy 1.3476 loss 2.9820 kl 1.6344 top1 0.2920 overlap 0.1447
+# tau 1.5
+bucket 1/4 positions 500 entropy 0.1705 loss 1.4471 kl 1.2766 top1 0.6660 overlap 0.3212
+bucket 2/4 positions 500 entropy 0.8224 loss 1.9965 kl 1.1741 top1 0.5040 overlap 0.1914
+bucket 3/4 positions 500 entropy 1.1831 loss 2.4551 kl 1.2720 top1 0.3440 overlap 0.1221
+bucket 4/4 positions 500 entropy 1.3476 loss 2.7081 kl 1.3605 top1 0.2920 overlap 0.0914

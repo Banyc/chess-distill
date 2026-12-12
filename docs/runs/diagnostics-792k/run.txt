@@ -1,0 +1,19 @@
+command:    chess-distill eval --data ../chess-distill/data/holdout-d10-2k \
+              --checkpoint ../chess-distill/checkpoints/792k-slow-2880k/final --device cpu \
+              --logit-scale <tau> [--buckets 4]
+data:       this workspace has no data/ or checkpoints/ of its own, both being ignored, so the holdout
+            and the checkpoint were read from the default checkout and neither was written to.
+device:     cpu (candle), 2,000 positions, about 3.6 s per pass.
+checkpoint: 792k-slow-2880k/final, the best line: kl 1.1672 at the model's own logit scale.
+readings:   logit-scale.txt - the sweep that locates the global optimum;
+            buckets.txt - the quartiles of teacher entropy at tau 1.0, 0.7 and 1.5.
+verdict:    no global temperature improves the KL. The optimum is tau 1.0 exactly, and every other
+            value in 0.5..2.0 is worse, so the residual 1.1672 is not a global commitment artifact.
+            The quartiles say where it lives: in the sharpest one the teacher's entropy is 0.17 and
+            the student still pays kl 1.0031 (ce 1.1736 against a 0.17 floor), so it fails to commit
+            exactly where the position is decided, while its top-1 there is only 0.6660.
+            The quartiles want opposite temperatures - 0.7 improves the sharp one by 0.0665 and 1.5
+            improves the flattest by 0.0242, and each costs the others - so one temperature cannot
+            buy it. What is left is position-conditional confidence and the ranking itself, not a
+            global shape error, which points the next lever at the input planes rather than at the
+            softmax.
