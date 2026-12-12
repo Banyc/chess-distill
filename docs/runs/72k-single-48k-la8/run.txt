@@ -2,7 +2,7 @@ command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
               --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la8/model.toml \
               --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la8/train.toml \
-              --out /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la8
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8
 eval:       eval-gpu --data .../data/holdout-d10-2k --checkpoint .../checkpoints/72k-single-48k-la8/final
             eval-gpu --data .../data/holdout-d8-2k  --checkpoint .../checkpoints/72k-single-48k-la8/final
 device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
@@ -17,3 +17,5 @@ note:       lookahead = 8 candidates per position, scored by the value of the ch
 names:      canonicalised after the run: the record was written under docs/runs/one-ply-* and the
             checkpoints under checkpoints/one-ply-*; both now live under this name, and the commands
             above were rewritten to it. Only the paths changed, no number.
+moved:      after the run the checkpoints were moved from the planes workspace to the default one, so
+            the commands above name their current home; the file contents are untouched.

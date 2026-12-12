@@ -2,9 +2,9 @@ command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
               --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la8p2/model.toml \
               --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la8p2/train.toml \
-              --out /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la8p2
-eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la8p2/final
-            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la8p2/final
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8p2
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8p2/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8p2/final
 device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
 exclusive:  this arm held the device alone. The user's 792k-recipe-2880k (PID 4112318) had ended at
             04:13:20, nine hours before this arm; no chess-distill process was running beside it.
@@ -21,3 +21,5 @@ reading:    KL 1.4775 against the baseline's 1.4716: +0.0059, 0.15x the 0.0389 s
 names:      canonicalised after the run: the record was written under docs/runs/one-ply-* and the
             checkpoints under checkpoints/one-ply-*; both now live under this name, and the commands
             above were rewritten to it. Only the paths changed, no number.
+moved:      after the run the checkpoints were moved from the planes workspace to the default one, so
+            the commands above name their current home; the file contents are untouched.

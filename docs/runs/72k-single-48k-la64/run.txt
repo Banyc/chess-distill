@@ -2,9 +2,9 @@ command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
               --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la64/model.toml \
               --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la64/train.toml \
-              --out /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la64
-eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la64/final
-            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la64/final
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la64
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la64/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la64/final
 device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
 exclusive:  this arm held the device alone. The user's 792k-recipe-2880k (PID 4112318, started 22:33:56)
             ended at 04:13:20 - the timestamp of its final checkpoint - seven hours before this arm began,
@@ -34,3 +34,5 @@ plain:      the same weights scored with the search removed, because play is a s
             1.4716). The lookahead was therefore not learned into the weights: the policy learned to
             rely on a rescoring step, and without it the single pass is damaged. So this arm is a
             better searcher, not a better net, and it cannot enter a single-pass engine as it stands.
+moved:      after the run the checkpoints were moved from the planes workspace to the default one, so
+            the commands above name their current home; the file contents are untouched.
