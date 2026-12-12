@@ -121,19 +121,19 @@ pub fn encode_into(pos: &Position, out: &mut [f32]) {
     out[PLANE_HALFMOVE * BOARD_SQUARES..(PLANE_HALFMOVE + 1) * BOARD_SQUARES].fill(halfmove);
 
     // ---- one-ply facts, 26–33: what attacks what, and where one can go ----
-    let white_attacks = attacked_by(&board, Color::White, None);
-    let black_attacks = attacked_by(&board, Color::Black, None);
+    let white_attacks = attacked_by(board, Color::White, None);
+    let black_attacks = attacked_by(board, Color::Black, None);
     mark(out, PLANE_ATTACKS_WHITE, white_attacks);
     mark(out, PLANE_ATTACKS_BLACK, black_attacks);
     mark(
         out,
         PLANE_PAWN_ATTACKS_WHITE,
-        attacked_by(&board, Color::White, Some(Role::Pawn)),
+        attacked_by(board, Color::White, Some(Role::Pawn)),
     );
     mark(
         out,
         PLANE_PAWN_ATTACKS_BLACK,
-        attacked_by(&board, Color::Black, Some(Role::Pawn)),
+        attacked_by(board, Color::Black, Some(Role::Pawn)),
     );
 
     let mut mobility = [0u16; BOARD_SQUARES];
@@ -156,18 +156,13 @@ pub fn encode_into(pos: &Position, out: &mut [f32]) {
     mark(out, PLANE_DANGER, mine & attacked_by_them);
     mark(out, PLANE_OPPORTUNITY, theirs & attacked_by_me);
 
-    let balance = ((material(&board, Color::White) - material(&board, Color::Black)) as f32
-        / 10.0)
+    let balance = ((material(board, Color::White) - material(board, Color::Black)) as f32 / 10.0)
         .clamp(-1.0, 1.0);
     out[PLANE_MATERIAL * BOARD_SQUARES..(PLANE_MATERIAL + 1) * BOARD_SQUARES].fill(balance);
 }
 
 /// Squares attacked by the pieces of `color`, optionally restricted to one role.
-fn attacked_by(
-    board: &shakmaty::Board,
-    color: Color,
-    role: Option<Role>,
-) -> Bitboard {
+fn attacked_by(board: &shakmaty::Board, color: Color, role: Option<Role>) -> Bitboard {
     let mut pieces = board.by_color(color);
     if let Some(role) = role {
         pieces &= board.by_role(role);
@@ -306,7 +301,11 @@ mod tests {
         let planes = encode(&startpos());
         // a2 (8) attacks b3 (17); b2 (9) attacks a3 (16) and c3 (18).
         for square in [16, 17, 18] {
-            assert_eq!(planes[PLANE_PAWN_ATTACKS_WHITE * 64 + square], 1.0, "{square}");
+            assert_eq!(
+                planes[PLANE_PAWN_ATTACKS_WHITE * 64 + square],
+                1.0,
+                "{square}"
+            );
         }
         // a pawn does not attack straight ahead.
         assert_eq!(planes[PLANE_PAWN_ATTACKS_WHITE * 64 + 8], 0.0);
@@ -320,9 +319,11 @@ mod tests {
         }
         // equal material, and no piece is attacked yet.
         assert_eq!(planes[PLANE_MATERIAL * 64], 0.0);
-        assert!(planes[PLANE_OPPORTUNITY * 64..(PLANE_OPPORTUNITY + 1) * 64]
-            .iter()
-            .all(|v| *v == 0.0));
+        assert!(
+            planes[PLANE_OPPORTUNITY * 64..(PLANE_OPPORTUNITY + 1) * 64]
+                .iter()
+                .all(|v| *v == 0.0)
+        );
     }
 
     #[test]
@@ -331,9 +332,11 @@ mod tests {
         // does not attack e4.
         let planes = encode(&from_fen("7k/8/8/3n4/4Q3/8/8/K7 w - - 0 1").unwrap());
         assert_eq!(planes[PLANE_OPPORTUNITY * 64 + 35], 1.0, "d5 is attacked");
-        assert!(planes[PLANE_DANGER * 64..(PLANE_DANGER + 1) * 64]
-            .iter()
-            .all(|v| *v == 0.0));
+        assert!(
+            planes[PLANE_DANGER * 64..(PLANE_DANGER + 1) * 64]
+                .iter()
+                .all(|v| *v == 0.0)
+        );
         // 9 pawns against 3, over 10, clamped short of 1.
         let balance = planes[PLANE_MATERIAL * 64];
         assert!((balance - 0.6).abs() < 1e-6, "material {balance}");
