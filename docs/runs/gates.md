@@ -72,3 +72,8 @@ is not a strength measure: a move can score better on all three columns and stil
 play worse, and nothing in this repository measures play yet. A Stockfish match
 harness is the missing half, deliberately deferred; until it exists, "result"
 means "moved the three measured numbers the right way", not "plays better".
+| `72k-single-48k-pins` | 1.4921 | 0.4085 | 0.2156 | `72k-single-48k-plain` | +0.0286 | 1.47× | −0.0085 | −0.0007 | **gate: not a result** — KL rises |
+| `72k-single-48k-checks` | 1.4094 | 0.4155 | 0.2242 | `72k-single-48k-plain` | −0.0541 | 2.77× | −0.0015 | +0.0079 | **gate: result** — top-1 flat within noise |
+| `72k-single-48k-see` | 1.4423 | 0.4260 | 0.2236 | `72k-single-48k-plain` | −0.0212 | 1.09× | +0.0090 | +0.0073 | **gate: result** — all three clear |
+| `72k-single-48k-king` | 1.4662 | 0.4145 | 0.2214 | `72k-single-48k-plain` | +0.0027 | 0.14× | −0.0025 | +0.0051 | **gate: inside the spread** |
+| `72k-single-48k-rays` | 1.4827 | 0.4070 | 0.2235 | `72k-single-48k-plain` | +0.0192 | 0.99× | −0.0100 | +0.0072 | **gate: inside the spread** |

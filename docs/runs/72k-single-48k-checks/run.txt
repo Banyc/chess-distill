@@ -1,0 +1,15 @@
+command:    chess-distill train-gpu --data ../chess-distill/data/corpus-72k \
+              --model-config configs/model/checks.toml \
+              --train-config docs/runs/72k-single-48k-plain/train.toml \
+              --out checkpoints/72k-single-48k-checks --model plain
+eval:       chess-distill eval --data ../chess-distill/data/holdout-d10-2k \
+              --checkpoint checkpoints/72k-single-48k-checks/final --device cpu
+data:       this workspace has no data/ or checkpoints/ of its own, both being ignored, so the shards
+            were read from the default checkout and the checkpoints written here, then moved there.
+device:     burn's Vulkan backend on the integrated GPU; the train config's device field names it.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 814085 = the facts encoding's 813,829 plus one 128-wide embedding row per extra plane
+note:       one group against the control: the facts encoding plus whether the side to move is in check, and the squares from which the enemy king is attacked.
+            Read against 72k-single-48k-plain (kl 1.4635) and the four-run 48k spread of 0.0195.
+moved:      after the run the checkpoints were copied to the default workspace, so
+            checkpoints/72k-single-48k-checks/ is where the weights are.

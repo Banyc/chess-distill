@@ -1,0 +1,9 @@
+# The GPU path selects the Vulkan device itself; this field is unused by it.
+batch_size = 32
+steps = 1500
+lr = 0.0003
+warmup_steps = 160
+weight_decay = 0.01
+log_every = 100
+save_every = 500
+device = "vulkan"
