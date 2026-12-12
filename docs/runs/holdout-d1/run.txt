@@ -13,13 +13,13 @@ teachers:   /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/
             best move 54% of the time and is 1.01 nats away from it)
 eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu \
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/data/holdout-d1-2k \
-              --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-off/final
+              --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k/final
             /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu \
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/data/holdout-d1-2k \
-              --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-8/final
+              --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la8/final
 device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
 exclusive:  the device was alone. The user's 792k-recipe-2880k (PID 4112318) ended at 04:13:20, and no
-            chess-distill process was running while these evals ran; docs/runs/one-ply-d1/eval.txt is
+            chess-distill process was running while these evals ran; docs/runs/holdout-d1/eval.txt is
             timestamped 11:25:49, after the job ended and before the next arm began.
 reading:    the KL penalty the lookahead pays against the depth-10 teacher is gone against a depth-1
             teacher: +0.0349 there, +0.0011 here. Its advantages survive both: top-1 +0.0375 and
@@ -27,3 +27,5 @@ reading:    the KL penalty the lookahead pays against the depth-10 teacher is go
             overlap +0.0240 against depth 1 (0.3345 -> 0.3815, 0.1924 -> 0.2164). So "the lookahead
             made the student worse" is really "the lookahead made the student disagree with a searching
             teacher", and the disagreement is with search, not with chess.
+names:      canonicalised after the measurement: written as docs/runs/one-ply-d1, now holdout-d1,
+            and the eval labels were rewritten to the arm names. Only the names changed.

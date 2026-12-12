@@ -36,8 +36,11 @@ A generated set of positions, named by teacher depth, count and generator seed.
 | `vol-d10-15k-s10` | 15,000 | 10 | 10 |
 | `vol-d10-5k-s11` | 5,200 | 10 | 11 |
 
-Holdouts keep the same shape: `holdout-d10-2k` (the scoring set) and
-`holdout-d8-2k` (a depth-8 sanity set).
+Holdouts keep the same shape: `holdout-d10-2k` (the scoring set),
+`holdout-d8-2k` (a depth-8 sanity set) and `holdout-d1-2k` (a depth-1 teacher on
+the same 2,000 positions, so the labels change and the positions do not).
+`docs/runs/holdout-d1/` is the record of that measurement and of the two
+checkpoints scored against it; it trains nothing, so it carries no protocol.
 
 ## Runs: `<corpus>-<protocol>-<samples>[-<variant>]`
 
@@ -48,6 +51,7 @@ are the corpus, the schedule protocol, and the total training samples consumed
 | protocol | schedule |
 |---|---|
 | `ladder` | cycles of cosine 3e-4 → 3e-5, one restart per cycle |
+| `single` | one cosine 3e-4 → 3e-5 from a fresh initialisation, no restart |
 | `slow` | continuation cycles at 1e-4 → 1e-5 |
 | `avg` | no training; a merge of two checkpoints |
 | `d256` | the wide model (`d_model` 256) instead of 812,805 parameters |
@@ -55,6 +59,9 @@ are the corpus, the schedule protocol, and the total training samples consumed
 Variants append one token: `seed2` (a fresh replication), `gpu` (the re-run that
 pinned the GPU to the candle numbers), `pre` (the runs from before the fixed
 sinusoid position encoding landed, kept because their numbers are quoted).
+A lookahead variant names the candidate set and the depth: `la<k>` is one ply
+over the top `k` candidates, `la64` being the cap, so every legal move in
+essentially every position; `la<k>p<n>` states the ply count as well.
 
 | name | KL | what it is |
 |---|---|---|
@@ -84,6 +91,10 @@ sinusoid position encoding landed, kept because their numbers are quoted).
 | `240k-d10-ladder-874k` | 1.5377 | depth 10 at 240,200 positions |
 | `240k-d8-ladder-874k` | 1.5468 | depth 8 at the same budget |
 | `1192k-ladder-4339k` | 1.1944 | past the corpus knee |
+| `72k-single-48k` | 1.4716 | the no-lookahead baseline of the lookahead arms |
+| `72k-single-48k-la8` | 1.5065 | one ply over the prior's top eight: worse than none |
+| `72k-single-48k-la64` | 1.2619 | one ply over every legal move the cap allows: the arm that pays |
+| `72k-single-48k-la8p2` | 1.4775 | two plies over eight candidates: depth without breadth |
 
 ## Figures: `figures/fig-*.svg`
 

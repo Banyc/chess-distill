@@ -32,8 +32,8 @@ not from an exclusivity claim.
 
 | arm | lookahead | d10 KL | overlap | top-1 | value | d8 KL | train kl, last 200 |
 |---|---|---|---|---|---|---|---|
-| `one-ply-off` | none | **1.4716** | 0.2184 | 0.4100 | 0.1694 | **1.4914** | 1.3929 |
-| `one-ply-8` | 8 candidates | 1.5065 | **0.2348** | **0.4475** | 0.2785 | 1.5200 | 1.4136 |
+| `72k-single-48k` | none | **1.4716** | 0.2184 | 0.4100 | 0.1694 | **1.4914** | 1.3929 |
+| `72k-single-48k-la8` | 8 candidates | 1.5065 | **0.2348** | **0.4475** | 0.2785 | 1.5200 | 1.4136 |
 
 ## Verdict
 
@@ -73,9 +73,9 @@ peak without widening the tail.
 ## Reproduce
 
 ```
-chess-distill train-gpu --data data/corpus-72k --model-config docs/runs/one-ply-8/model.toml \
-    --train-config docs/runs/one-ply-8/train.toml --out checkpoints/one-ply-8
-chess-distill eval-gpu --data data/holdout-d10-2k --checkpoint checkpoints/one-ply-8/final
+chess-distill train-gpu --data data/corpus-72k --model-config docs/runs/72k-single-48k-la8/model.toml \
+    --train-config docs/runs/72k-single-48k-la8/train.toml --out checkpoints/72k-single-48k-la8
+chess-distill eval-gpu --data data/holdout-d10-2k --checkpoint checkpoints/72k-single-48k-la8/final
 ```
 
 `model.toml` carries `lookahead = 8`; without the key the forward pass is the one
@@ -91,14 +91,14 @@ differ by the initialisation as well as the device.
 
 | arm | candidates × plies | children per position | d10 KL | d8 KL | overlap | top-1 | value |
 |---|---|---|---|---|---|---|---|
-| `one-ply-off` | — | 0 | 1.4716 | 1.4914 | 0.2184 | 0.4100 | 0.1694 |
-| `one-ply-8` | 8 × 1 | 8 | 1.5065 | 1.5200 | 0.2348 | 0.4475 | 0.2785 |
-| `one-ply-all` | 64 × 1 | up to 64 | **1.2619** | **1.2724** | 0.2580 | 0.4610 | 0.2118 |
-| `one-ply-two` | 8 × 2 | 64 | 1.4775 | 1.4899 | 0.2407 | 0.4555 | 0.1960 |
+| `72k-single-48k` | — | 0 | 1.4716 | 1.4914 | 0.2184 | 0.4100 | 0.1694 |
+| `72k-single-48k-la8` | 8 × 1 | 8 | 1.5065 | 1.5200 | 0.2348 | 0.4475 | 0.2785 |
+| `72k-single-48k-la64` | 64 × 1 | up to 64 | **1.2619** | **1.2724** | 0.2580 | 0.4610 | 0.2118 |
+| `72k-single-48k-la8p2` | 8 × 2 | 64 | 1.4775 | 1.4899 | 0.2407 | 0.4555 | 0.1960 |
 
 ### 1. The teacher decides how the lookahead looks
 
-`docs/runs/one-ply-d1/` scores the first two arms against a **depth-1** teacher
+`docs/runs/holdout-d1/` scores the first two arms against a **depth-1** teacher
 on the same 2,000 positions (FEN-for-FEN identical to `holdout-d10-2k`, checked
 with `strings | sort -u | comm`):
 
@@ -129,18 +129,18 @@ move, one ply of the model's own value is the best result this line has produced
 **Verdict: answers the plies question, negatively.** Two plies at eight
 candidates lands at 1.4775 — **+0.0059, 0.15× the spread**, indistinguishable
 from no lookahead at all — and 0.2156 *worse* than spending the same 64 children
-on breadth instead of depth (`one-ply-all`). Deeper search over a narrow
+on breadth instead of depth (`72k-single-48k-la64`). Deeper search over a narrow
 candidate set is not a substitute for wide search over a shallow one here; the
 gain in measurement 2 came from breadth, not from the extra ply.
 
 ### What this does not settle
 
-- One arm per configuration, unseeded initialisation, so `one-ply-all`'s −0.2097
+- One arm per configuration, unseeded initialisation, so `72k-single-48k-la64`'s −0.2097
   has no within-configuration spread of its own; it is 5.4× the 0.0389 measured
   at 792k, and the next step is a second all-candidates arm rather than a claim.
 - The two-ply arm uses 8 candidates at *both* levels. Two plies over all legal
   moves is unmeasured, and it is the combination measurement 2 says is worth
   trying (64 × 64 children, about 16× this arm's cost per step).
-- Breadth is not free: `one-ply-all` ran at 2.15 s/step of its own, from artifact
+- Breadth is not free: `72k-single-48k-la64` ran at 2.15 s/step of its own, from artifact
   timestamps, because each step encodes 64 children per position instead of none.
   No cross-arm clock comparison is made, and no ratio is claimed.

@@ -151,7 +151,7 @@ changes the forward pass: a checkpoint trained with it is scored and played with
 it, and a checkpoint without the key behaves exactly as before. Both backends
 implement it. The measurement at 48,000 samples is negative — KL 1.4716 without,
 1.5065 with, 0.90× the seed spread — while top-1 and overlap both improve;
-`docs/runs/one-ply.md` has the pair and the reading.
+`docs/runs/lookahead.md` has the pair and the reading.
 
 `plies` in the same file decides how deep that score is taken:
 

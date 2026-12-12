@@ -1,10 +1,10 @@
 command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu \
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
-              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/one-ply-all/model.toml \
-              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/one-ply-all/train.toml \
-              --out /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-all
-eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-all/final
-            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-all/final
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la64/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la64/train.toml \
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la64
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la64/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/72k-single-48k-la64/final
 device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
 exclusive:  this arm held the device alone. The user's 792k-recipe-2880k (PID 4112318, started 22:33:56)
             ended at 04:13:20 - the timestamp of its final checkpoint - seven hours before this arm began,
@@ -22,3 +22,6 @@ reading:    KL 1.2619 against the no-lookahead baseline's 1.4716 at the same bud
             the 0.0389 spread, and 0.2446 better than the 8-candidate arm (1.5065). Widening the
             candidate set is what the one-ply rule needed; the top-8 version was confirming the prior it
             was given.
+names:      canonicalised after the run: the record was written under docs/runs/one-ply-* and the
+            checkpoints under checkpoints/one-ply-*; both now live under this name, and the commands
+            above were rewritten to it. Only the paths changed, no number.

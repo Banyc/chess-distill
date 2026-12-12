@@ -72,8 +72,8 @@ saw does not show at this scale.
 `Net::forward_with_lookahead` implements the same one-ply rule as
 `src/model/lookahead.rs`, so `train-gpu` and `eval-gpu` honour the checkpoint's
 `lookahead` instead of silently training the plain head. The arm at
-`docs/runs/one-ply-8/` was trained and scored entirely through burn; the baseline
-beside it, `docs/runs/one-ply-off/`, is the same configuration on the same
+`docs/runs/72k-single-48k-la8/` was trained and scored entirely through burn; the baseline
+beside it, `docs/runs/72k-single-48k/`, is the same configuration on the same
 device, so the pair carries neither the device nor the schedule into the
 difference.
 

@@ -1,0 +1,2 @@
+72k-single-48k       holdout-d1-2k positions 2000 loss 2.5606 entropy 0.8225 kl 1.7381 overlap 0.1924 top1 0.3345 value 0.1664
+72k-single-48k-la8   holdout-d1-2k positions 2000 loss 2.5617 entropy 0.8225 kl 1.7392 overlap 0.2164 top1 0.3815 value 0.2486
