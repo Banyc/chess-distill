@@ -17,3 +17,6 @@ note:       the control for the bias and loop arms: the same recipe, the same pa
             arm and not a spread; the 48,000-sample spread has never been measured anywhere here.
 variant:    final/model.toml records `variant = "plain"`, so the checkpoint names the graph it was built
             for and eval refuses a --model that names another.
+moved:      after the run the checkpoints were copied to the default workspace, so
+            checkpoints/72k-single-48k-plain/ is where the weights are; the copies there score the
+            same numbers as eval.txt above.

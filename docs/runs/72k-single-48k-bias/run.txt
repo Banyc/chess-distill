@@ -17,3 +17,6 @@ note:       one change against 72k-single-48k-plain: every attention pair score 
             weight wherever it occurs and geometry need not be learned from examples.
 variant:    final/model.toml records `variant = "bias"`, so the checkpoint names the graph it was built
             for and eval refuses a --model that names another.
+moved:      after the run the checkpoints were copied to the default workspace, so
+            checkpoints/72k-single-48k-bias/ is where the weights are; the copies there score the
+            same numbers as eval.txt above.
