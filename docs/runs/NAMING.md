@@ -62,6 +62,7 @@ sinusoid position encoding landed, kept because their numbers are quoted).
 A lookahead variant names the candidate set and the depth: `la<k>` is one ply
 over the top `k` candidates, `la64` being the cap, so every legal move in
 essentially every position; `la<k>p<n>` states the ply count as well.
+`recipe` marks the batch-128, zero-weight-decay arm.
 
 | name | KL | what it is |
 |---|---|---|
@@ -95,6 +96,7 @@ essentially every position; `la<k>p<n>` states the ply count as well.
 | `72k-single-48k-la8` | 1.5065 | one ply over the prior's top eight: worse than none |
 | `72k-single-48k-la64` | 1.2619 | one ply over every legal move the cap allows: the arm that pays |
 | `72k-single-48k-la8p2` | 1.4775 | two plies over eight candidates: depth without breadth |
+| `792k-single-2880k-recipe` | 1.3664 | batch 128, no weight decay, one cycle: the recipe costs 0.1992 |
 
 ## Figures: `figures/fig-*.svg`
 

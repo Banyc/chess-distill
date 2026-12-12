@@ -25,3 +25,12 @@ reading:    KL 1.2619 against the no-lookahead baseline's 1.4716 at the same bud
 names:      canonicalised after the run: the record was written under docs/runs/one-ply-* and the
             checkpoints under checkpoints/one-ply-*; both now live under this name, and the commands
             above were rewritten to it. Only the paths changed, no number.
+plain:      the same weights scored with the search removed, because play is a single forward pass and
+            the checkpoint's own model.toml asks for lookahead = 64. Recipe, exact:
+              cp -r checkpoints/72k-single-48k-la64/final /tmp/la64-plain
+              cp docs/runs/72k-single-48k-la64/model-plain.toml /tmp/la64-plain/model.toml
+              chess-distill eval-gpu --data data/holdout-d10-2k --checkpoint /tmp/la64-plain
+            which returns kl 1.5976 - worse than the arm that never had a lookahead (72k-single-48k,
+            1.4716). The lookahead was therefore not learned into the weights: the policy learned to
+            rely on a rescoring step, and without it the single pass is damaged. So this arm is a
+            better searcher, not a better net, and it cannot enter a single-pass engine as it stands.

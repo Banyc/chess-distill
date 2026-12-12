@@ -1,0 +1,23 @@
+command:    chess-distill train-gpu --data data/corpus-792k --model-config configs/model/default.toml \
+              --train-config docs/runs/792k-single-2880k-recipe/train.toml \
+              --out checkpoints/792k-recipe-2880k
+            run from the main checkout, launched 22:33:56; the checkpoints keep their original directory
+            name, so the command above is the one that ran
+device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
+samples:    2,880,000 (22,500 steps at batch 128) on 792,000 positions = 3.64 epochs
+parameters: 812,805 - the 26-plane encoding: this run predates the eight one-ply planes
+clock:      step-0015000 02:19:21 -> step-0020000 03:33:39 = 5,000 steps in 74m18s, 0.892 s/step at
+            batch 128; final 04:13:20. Only artifact timestamps are used: the run's log and its
+            metrics.csv no longer exist.
+scored with: a 26-plane build of this tree, because the weights predate the plane change
+              jj file show -r 374ccbf2 src/encode/planes.rs > src/encode/planes.rs
+              cargo build --release --features gpu
+              chess-distill eval-gpu --data data/holdout-d10-2k --checkpoint checkpoints/792k-recipe-2880k/final
+            the 34-plane binary refuses these shapes; the file was restored afterwards and
+            cargo test --release is green. No other number in this record comes from that build.
+reading:    1.3664 against 792k-slow-2880k's 1.1672 at the same corpus and samples: +0.1992, 5.1x the
+            0.0389 spread. The two differ in batch size, weight decay and - decisively - the cycle
+            shape: this run spends its budget in one 22,500-step cosine, the best line in six cycles
+            with a slow tail. So the recipe is not a lever and the restarts are.
+names:      written as docs/runs/792k-recipe-2880k; renamed to 792k-single-2880k-recipe, protocol
+            single (one cosine cycle) and variant recipe (batch 128, weight_decay 0). Only names moved.
