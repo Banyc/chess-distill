@@ -1,0 +1,21 @@
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill eval --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k \
+              --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la64-plain/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill eval --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k \
+              --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la64-plain/final
+device:     cpu. The GPU was held by another checkout's run at the time, so no GPU work was
+            started - the constraint says stop rather than share the device, and this arm stops at
+            the CPU. The CPU path is the reference implementation, the recorded 1.5976 reproduces on
+            it to the digit, and nothing in this record is a GPU claim.
+weights:    the same weights as 72k-single-48k-la64, whose training command and clock are in that
+            record. This arm is not a second training run: it is that checkpoint scored with the
+            search removed, because play is one forward pass and the trained checkpoint's config
+            asks for lookahead = 64. model.toml here is that plain config, and it is copied into
+            the checkpoint directory so the checkpoint states the graph it is scored with.
+samples:    48,000 (inherited from the training run) on 72,000 positions = 0.67 epochs
+parameters: 813829
+clock:      no clock of its own: scoring 2,000 positions twice, on the CPU
+reference:  72k-single-48k (1.4716 / 0.4100 / 0.2184), the same budget with no lookahead at all
+reading:    gate: not a result. KL 1.5976 is +0.1260 against the arm that never had a lookahead,
+            6.5x the 0.0195 spread, with top-1 -0.0195 and overlap -0.0670. The lookahead was not
+            learned into the weights: the policy learned to rely on a rescoring step, and the
+            single pass is damaged without it. A better searcher, not a better net.

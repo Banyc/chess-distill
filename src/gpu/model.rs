@@ -22,7 +22,7 @@ use crate::board::mv::index as move_index;
 use crate::board::position::legal_moves;
 use crate::encode::encode;
 use crate::encode::planes::{BOARD_SQUARES, Encoding};
-use crate::model::lookahead::LOOKAHEAD_SCALE;
+use crate::model::lookahead::{LOOKAHEAD_SCALE, softmax_host};
 use crate::model::pair_bias;
 use crate::model::{CONFIG_FILE, ModelConfig, WEIGHTS_FILE, square_encoding};
 use shakmaty::Position as _;
@@ -524,6 +524,62 @@ impl Net {
                 self.forward_value(planes)?,
             )),
         }
+    }
+
+    /// The model's own one-ply search as a training target.
+    ///
+    /// Each row's prior logits gain `LOOKAHEAD_SCALE * -v(child)` at the slots
+    /// the search would pick, and the row is softened over all its legal moves.
+    /// The children are valued in one forward and read as numbers, so the target
+    /// is a constant of the step rather than a second loss surface: the plain
+    /// pass learns the search without needing it at inference.
+    pub fn searched_target(
+        &self,
+        planes: &Tensor<3>,
+        legal: &[Vec<MoveIndex>],
+        positions: &[Position],
+        candidates: usize,
+    ) -> Result<Vec<Vec<f32>>> {
+        if candidates == 0 {
+            bail!("distillation needs at least one candidate, not zero");
+        }
+        let batch = planes.dims()[0];
+        if positions.len() != batch || legal.len() != batch {
+            bail!(
+                "distillation needs one position and one move list per row: {batch} rows, \
+                 {} positions, {} move lists",
+                positions.len(),
+                legal.len()
+            );
+        }
+        let x = self.encode(planes)?;
+        let policy = self.policy_from(&x, legal)?;
+        let (picks, child_planes, children) =
+            self.candidates(&policy, legal, positions, candidates)?;
+        let count = children.len();
+        let child_x = Tensor::<3>::from_data(
+            TensorData::new(
+                child_planes,
+                [count, self.encoding().planes(), BOARD_SQUARES],
+            ),
+            &self.device,
+        );
+        let values = self.forward_value(&child_x)?.to_data().try_to_vec::<f32>()?;
+
+        let mut targets = Vec::with_capacity(batch);
+        let mut next = 0usize;
+        for (row, moves) in legal.iter().enumerate() {
+            let offset = policy.offsets[row] as i32;
+            let mut logits = policy.position(row).to_data().try_to_vec::<f32>()?;
+            for _ in 0..candidates.min(moves.len()) {
+                let slot = (picks[next] - offset) as usize;
+                // The child is scored for the opponent, so its value is negated.
+                logits[slot] += LOOKAHEAD_SCALE * -values[next];
+                next += 1;
+            }
+            targets.push(softmax_host(&logits));
+        }
+        Ok(targets)
     }
 
     /// The policy head on already-encoded tokens.

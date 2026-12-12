@@ -1,7 +1,7 @@
-command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu \
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill train-gpu \
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
-              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la8/model.toml \
-              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la8/train.toml \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill/docs/runs/72k-single-48k-la8/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill/docs/runs/72k-single-48k-la8/train.toml \
               --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8
 eval:       eval-gpu --data .../data/holdout-d10-2k --checkpoint .../checkpoints/72k-single-48k-la8/final
             eval-gpu --data .../data/holdout-d8-2k  --checkpoint .../checkpoints/72k-single-48k-la8/final

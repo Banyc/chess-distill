@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail};
 use burn::tensor::{Device, Gradients, Tensor, TensorData, activation};
 use candle_core::Device as CandleDevice;
 
-use crate::data::Batcher;
+use crate::data::{Batch, Batcher};
 use crate::encode::planes::BOARD_SQUARES;
 use crate::model::ModelConfig;
 use crate::train::TrainConfig;
@@ -224,6 +224,42 @@ pub fn require_vulkan(config: &TrainConfig) -> Result<()> {
     }
 }
 
+/// The batch one step trains on, with its planes on the device: mirrored halves
+/// when the config asks for symmetry, and the model's own one-ply search as the
+/// target when it asks for distillation.
+fn prepare_batch(
+    net: &Net,
+    batch: Batch,
+    config: &TrainConfig,
+    device: &Device,
+) -> Result<(Tensor<3>, Batch)> {
+    // Half of every batch is rotated and colour-swapped; the other half keeps
+    // the orientation the teacher saw, so both are in the step.
+    let batch = if config.symmetry {
+        batch.mirrored(net.encoding())?
+    } else {
+        batch
+    };
+    let planes = Tensor::<3>::from_data(
+        TensorData::new(
+            batch.planes.flatten_all()?.to_vec1::<f32>()?,
+            [batch.len(), net.encoding().planes(), BOARD_SQUARES],
+        ),
+        device,
+    );
+    // Distillation: the search refines the target and the plain pass learns it,
+    // so the search is never needed at inference.
+    let batch = match config.distil {
+        Some(candidates) => {
+            let target =
+                net.searched_target(&planes, &batch.legal, &batch.positions, candidates)?;
+            batch.with_target(target)?
+        }
+        None => batch,
+    };
+    Ok((planes, batch))
+}
+
 /// Trains a network on the shards in `data_dir` on the GPU.
 ///
 /// `resume` continues from a checkpoint directory instead of a fresh
@@ -271,16 +307,9 @@ pub fn train(
                     .context("no usable training data: every shard record was skipped")?
             }
         };
+        let (planes, batch) = prepare_batch(&net, batch, &config, &device)?;
         let count = batch.len();
         let lr = schedule::learning_rate(config, step);
-
-        let planes = Tensor::<3>::from_data(
-            TensorData::new(
-                batch.planes.flatten_all()?.to_vec1::<f32>()?,
-                [count, net.encoding().planes(), BOARD_SQUARES],
-            ),
-            &device,
-        );
         let (logits, values) = net.forward_batch(&planes, &batch.legal, &batch.positions)?;
 
         let mut policy = scalar(0.0, &device);
@@ -396,5 +425,114 @@ mod tests {
         );
         config.device = "vulkan".to_string();
         assert!(require_vulkan(&config).is_ok());
+    }
+
+    /// A step's batch carries what the config asks for: mirrored half-batches
+    /// with the value's sign flipped, and the model's own search as the target.
+    /// Without the flags the teacher's own target and orientation pass through.
+    #[test]
+    fn a_step_prepares_the_batch_the_config_asks_for() {
+        use crate::board::mv::{MoveIndex, index as move_index};
+        use crate::board::position::{from_fen, legal_moves, startpos};
+        use crate::encode::planes::encode;
+        use candle_core::Device as CandleDevice;
+        use candle_core::Tensor as CandleTensor;
+
+        let device = Device::vulkan(burn::tensor::DeviceKind::IntegratedGpu(0)).autodiff();
+        let net = Net::init(
+            ModelConfig {
+                d_model: 16,
+                n_layers: 1,
+                n_heads: 2,
+                d_ff: 32,
+                lookahead: None,
+                plies: 1,
+                variant: ModelVariant::Plain,
+                encoding: None,
+                planes: None,
+            },
+            &device,
+        )
+        .unwrap();
+
+        // The first sample keeps the teacher's orientation, the second is
+        // rotated; the second holds no castling right, which the rotation could
+        // not preserve, and its board is not its own mirror image.
+        let positions = vec![
+            startpos(),
+            from_fen("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1").unwrap(),
+        ];
+        let legal: Vec<Vec<MoveIndex>> = positions
+            .iter()
+            .map(|position| {
+                legal_moves(position)
+                    .iter()
+                    .map(|mv| move_index(*mv))
+                    .collect()
+            })
+            .collect();
+        let target: Vec<Vec<f32>> = legal
+            .iter()
+            .map(|row| vec![1.0 / row.len() as f32; row.len()])
+            .collect();
+        let planes = CandleTensor::from_vec(
+            positions
+                .iter()
+                .flat_map(|position| encode(position, net.encoding()))
+                .collect::<Vec<f32>>(),
+            (2, net.encoding().planes(), BOARD_SQUARES),
+            &CandleDevice::Cpu,
+        )
+        .unwrap();
+        let batch = || Batch {
+            planes: planes.clone(),
+            legal: legal.clone(),
+            target: target.clone(),
+            value: vec![0.5, -0.25],
+            positions: positions.clone(),
+        };
+        let base = TrainConfig {
+            batch_size: 2,
+            steps: 1,
+            lr: 1e-3,
+            warmup_steps: 1,
+            weight_decay: 0.0,
+            log_every: 1,
+            save_every: 1,
+            device: "vulkan".to_string(),
+            symmetry: false,
+            distil: None,
+        };
+        let row = 64 * net.encoding().planes();
+
+        let (plain_planes, plain) = prepare_batch(&net, batch(), &base, &device).unwrap();
+        let host = plain_planes.to_data().try_to_vec::<f32>().unwrap();
+        let raw = planes.flatten_all().unwrap().to_vec1::<f32>().unwrap();
+        assert_eq!(host, raw, "a plain step forwards the planes it was given");
+        assert_eq!(plain.target, target, "a plain step keeps the teacher's target");
+
+        let mirrored = TrainConfig {
+            symmetry: true,
+            ..base.clone()
+        };
+        let (mirror_planes, mirror) = prepare_batch(&net, batch(), &mirrored, &device).unwrap();
+        let host = mirror_planes.to_data().try_to_vec::<f32>().unwrap();
+        assert_eq!(&host[..row], &raw[..row], "the even sample keeps its orientation");
+        assert_ne!(&host[row..], &raw[row..], "the odd sample is rotated and recoloured");
+        assert_eq!(mirror.value, vec![0.5, 0.25], "the rotated sample's value flips sign");
+        assert_ne!(mirror.legal[1], legal[1], "its move indices are mirrored");
+        assert_eq!(mirror.target, target, "the target rides with its own moves");
+
+        let distilled = TrainConfig {
+            distil: Some(4),
+            ..base.clone()
+        };
+        let (_, searched) = prepare_batch(&net, batch(), &distilled, &device).unwrap();
+        assert_ne!(searched.target, target, "the searched target replaces the teacher's");
+        for (row_index, row) in searched.target.iter().enumerate() {
+            assert_eq!(row.len(), legal[row_index].len());
+            let total: f32 = row.iter().sum();
+            assert!((total - 1.0).abs() < 1e-4, "row {row_index} sums to {total}");
+        }
     }
 }

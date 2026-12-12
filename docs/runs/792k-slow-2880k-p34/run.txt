@@ -1,0 +1,30 @@
+command:    seven cycles, chained, all from
+              /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill train-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-792k \
+                --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill/docs/runs/792k-slow-2880k-p34/model.toml \
+                --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill/docs/runs/792k-slow-2880k-p34/cycle<i>.toml \
+                --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/792k-slow-2880k-p34/c<i> [--resume .../c<i-1>/final]
+            cycles 1-6 are the 792k ladder's own shapes (6,000 + 6,000 + 12,000 + 18,500 + 18,000 +
+            17,500 steps at lr 3e-4 -> 3e-5), cycle 7 is its slow tail (12,000 steps at 1e-4 -> 1e-5)
+device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>, alone
+model:      docs/runs/792k-slow-2880k-p34/model.toml, a copy of configs/model/default.toml: the
+            34-plane encoding, no lookahead. The run it is measured against, 792k-slow-2880k, used
+            the 26-plane encoding. That is the only difference.
+process:    one process per cycle, launched as `setsid nohup sh ...`: the first launch PID
+            585107 and the resumed one PID 829843, each read back with `ps -eo pid,comm` and
+            confirmed to be the only chess-distill process on the device before any clock was read.
+samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
+parameters: 813829 (812,805 in the 26-plane run)
+clock:      from the artifacts, each cycle saving every 5,000 steps: c1 first 17:20:14 final
+            17:27:45, c2 17:47:37 -> 17:53:22, c3 18:08:23 -> 18:44:50, c4 19:05:09 -> 20:24:28, then
+            the rebuild, c5 20:58:42 -> 22:08:02, c6 22:27:25 -> 23:57:59, c7 00:15:50 -> 01:01:17. No
+            cross-arm clock comparison is made.
+interrupted: cycle 5 failed with "No such file or directory" on the binary: the workspace's target/
+            directory was reclaimed under the long run. Cycles 1-4 had completed and their checkpoints
+            were intact, so the binary was rebuilt from the default checkout's main (a headless squash
+            of this work) and checked against a recorded number first: eval-gpu on
+            72k-single-48k-p34/final returned 1.4537, its recorded value, before the resume from
+            c4/final. The seven cycles are one run; nothing else about them changed.
+reading:    gate: result. KL 1.0252 against 1.1672 is -0.1420, 3.65x the 0.0389 spread, and both other
+            columns rise with it: top-1 +0.0435 (0.4515 -> 0.4950) and overlap +0.0280 (0.2509 ->
+            0.2789). The encoding that paid 0.2228 at 48,000 samples pays 0.1420 at the top of the
+            budget curve, on the best line, with no lookahead and nothing new at inference.

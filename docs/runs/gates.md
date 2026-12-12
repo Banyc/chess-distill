@@ -31,38 +31,55 @@ Otherwise it is recorded as one of:
 | 792,000 positions | **0.0389** | `792k-ladder-2496k` against `-seed2` |
 | 48,000 samples | **0.0195** | four `plain` runs on one path: `72k-single-48k-plain` 1.4635 and `72k-single-48k-seed{1,2,3}` 1.4652, 1.4776, 1.4830. Four draws make the range a lower bound on the spread |
 
-The gate uses the spread measured at the budget the arm ran at: **0.0195** at
-48,000 samples, **0.0389** at 792,000. Four draws at 48,000 keep that range a
-lower bound, so an arm whose difference lands between 0.0195 and 0.0389 is
-reported as `suggestive` with both numbers named, never as a result.
+The gate uses the spread measured at the budget the arm ran at — **0.0195** at
+48,000 samples, **0.0389** at 792,000 — and nothing else: a fall past that
+number with both other columns flat or up is a result, a fall past it with
+either falling is `bought by hedging`, a rise past it is `not a result`, and
+anything else is `inside the spread`. Four draws at 48,000 keep 0.0195 a lower
+bound, which makes the gate strict there, not lenient.
 
 ## The arms, read through the gate
 
-ΔKL is **signed so that positive means worse** than the reference. Six columns,
-one row per measured arm; the two reference rows carry no verdict.
+ΔKL is **signed so that positive means worse** than the reference. Ten columns,
+one row per measured comparison: five rows are references and carry no verdict
+(`72k-single-48k-p34`, `72k-single-48k`, `72k-single-48k-plain`,
+`792k-ladder-2496k`, `792k-slow-2880k`), and two arms appear twice because they
+are measured against two different references — `792k-slow-2880k` once as the
+best line's own comparison and once as the exploit run's reference. Every reference a verdict uses is one of these rows,
+so the table holds the numbers every verdict is computed from.
 
 | arm | KL | top-1 | overlap | reference | ΔKL | × spread | Δ top-1 | Δ overlap | gate verdict |
 |---|---|---|---|---|---|---|---|---|---|
-| `72k-single-48k-p26` | 1.6765 | 0.3695 | 0.1876 | `72k-single-48k-p34` | +0.2228 | 5.7× | −0.0375 | −0.0322 | **gate: result** — eight one-ply planes pay |
+| `72k-single-48k-p26` | 1.6765 | 0.3695 | 0.1876 | `72k-single-48k-p34` | +0.2228 | 11.4× | −0.0375 | −0.0322 | **gate: not a result** — the encoding replaced it: 11.4× worse than the 34-plane arm, both other columns falling |
 | `72k-single-48k-p34` | 1.4537 | 0.4070 | 0.2198 | — | — | — | — | — | reference: the 34-plane encoding |
 | `72k-single-48k` | 1.4716 | 0.4100 | 0.2184 | — | — | — | — | — | reference: no lookahead, 34 planes |
-| `72k-single-48k-la8` | 1.5065 | 0.4475 | 0.2348 | `72k-single-48k` | +0.0349 | 0.9× | +0.0375 | +0.0164 | **gate: not a result** — KL rises |
-| `72k-single-48k-la64` | 1.2619 | 0.4610 | 0.2580 | `72k-single-48k` | −0.2097 | 5.4× | +0.0510 | +0.0396 | **gate: result** — breadth pays, and it is search |
-| `72k-single-48k-la8p2` | 1.4775 | 0.4555 | 0.2407 | `72k-single-48k` | +0.0059 | 0.15× | +0.0455 | +0.0223 | **gate: inside the spread** |
-| `72k-single-48k-la64-plain` | 1.5976 | 0.3905 | 0.1514 | `72k-single-48k` | +0.1260 | 3.2× | −0.0195 | −0.0670 | **gate: not a result** — removing the search costs more than never having it |
-| `72k-single-48k-dist8` | 1.4831 | 0.4105 | 0.2190 | `72k-single-48k` | +0.0115 | 0.30× | +0.0005 | +0.0006 | **gate: inside the spread** — the plain path costs nothing, the gain is unmeasured |
-| `72k-single-48k-sym` | 1.4871 | 0.4195 | 0.2183 | `72k-single-48k` | +0.0155 | 0.40× | +0.0095 | −0.0001 | **gate: inside the spread** — no overfitting at 0.67 epochs to relieve |
-| `72k-single-48k-p26m` | 1.6725 | 0.3705 | 0.1879 | `72k-single-48k-p26` | −0.0040 | 0.10× | +0.0010 | +0.0003 | **gate: inside the spread** — material does nothing for the policy |
-| `72k-single-48k-p26a` | 1.4651 | 0.4170 | 0.2079 | `72k-single-48k-p26` | −0.2114 | 5.4× | +0.0475 | +0.0203 | **gate: result** — the attack maps carry it |
-| `72k-single-48k-p26a` | 1.4651 | 0.4170 | 0.2079 | `72k-single-48k-p34` | +0.0114 | 0.29× | +0.0100 | −0.0119 | **gate: inside the spread** — the maps alone match all 34 on KL |
-| `72k-ladder-48k-c6` | 1.4792 | 0.4145 | 0.1954 | `72k-single-48k` | +0.0076 | 0.20× | +0.0045 | −0.0230 | **gate: inside the spread** |
-| `72k-ladder-48k-c3` | 1.5018 | 0.4040 | 0.2214 | `72k-single-48k` | +0.0302 | 0.78× | −0.0060 | +0.0030 | **gate: inside the spread** |
+| `72k-single-48k-plain` | 1.4635 | 0.4170 | 0.2163 | — | — | — | — | — | reference: the `--model plain` control |
+| `72k-single-48k-la8` | 1.5065 | 0.4475 | 0.2348 | `72k-single-48k` | +0.0349 | 1.8× | +0.0375 | +0.0164 | **gate: not a result** — KL rises |
+| `72k-single-48k-la64` | 1.2619 | 0.4610 | 0.2580 | `72k-single-48k` | −0.2097 | 10.8× | +0.0510 | +0.0396 | **gate: result** — breadth pays, and it is search |
+| `72k-single-48k-la8p2` | 1.4775 | 0.4555 | 0.2407 | `72k-single-48k` | +0.0059 | 0.30× | +0.0455 | +0.0223 | **gate: inside the spread** |
+| `72k-single-48k-la64-plain` | 1.5976 | 0.3905 | 0.1514 | `72k-single-48k` | +0.1260 | 6.5× | −0.0195 | −0.0670 | **gate: not a result** — removing the search costs more than never having it |
+| `792k-slow-2880k-p34` | 1.0252 | 0.4950 | 0.2789 | `792k-slow-2880k` | −0.1420 | 3.65× | +0.0435 | +0.0280 | **gate: result** — the eight planes pay at the top of the curve |
+| `72k-single-48k-pins` | 1.4921 | 0.4085 | 0.2156 | `72k-single-48k-plain` | +0.0286 | 1.47× | −0.0085 | −0.0007 | **gate: not a result** — KL rises |
+| `72k-single-48k-checks` | 1.4094 | 0.4155 | 0.2242 | `72k-single-48k-plain` | −0.0541 | 2.8× | −0.0015 | +0.0079 | **gate: bought by hedging, not a result** — KL falls 2.8× and top-1 falls with it |
+| `72k-single-48k-see` | 1.4423 | 0.4260 | 0.2236 | `72k-single-48k-plain` | −0.0212 | 1.09× | +0.0090 | +0.0073 | **gate: result** — all three clear |
+| `72k-single-48k-king` | 1.4662 | 0.4145 | 0.2214 | `72k-single-48k-plain` | +0.0027 | 0.14× | −0.0025 | +0.0051 | **gate: inside the spread** |
+| `72k-single-48k-rays` | 1.4827 | 0.4070 | 0.2235 | `72k-single-48k-plain` | +0.0192 | 0.99× | −0.0100 | +0.0072 | **gate: inside the spread** |
+| `72k-single-48k-dist8` | 4.2641 | 0.2915 | 0.1949 | `72k-single-48k` | +2.7925 | 143× | −0.1185 | −0.0235 | **gate: not a result** — it distils its own search and drifts from the teacher |
+| `72k-single-48k-sym` | 1.5352 | 0.3950 | 0.1883 | `72k-single-48k` | +0.0636 | 3.3× | −0.0150 | −0.0301 | **gate: not a result** — augmentation costs accuracy at 0.67 epochs |
+| `72k-single-48k-p26m` | 1.6725 | 0.3705 | 0.1879 | `72k-single-48k-p26` | −0.0040 | 0.21× | +0.0010 | +0.0003 | **gate: inside the spread** — material does nothing for the policy |
+| `72k-single-48k-p26m` | 1.6725 | 0.3705 | 0.1879 | `72k-single-48k-p34` | +0.2188 | 11.2× | −0.0365 | −0.0319 | **gate: not a result** — material alone, against all 34 planes |
+| `72k-single-48k-p26a` | 1.4651 | 0.4170 | 0.2079 | `72k-single-48k-p26` | −0.2114 | 10.8× | +0.0475 | +0.0203 | **gate: result** — the attack maps carry it |
+| `72k-single-48k-p26a` | 1.4651 | 0.4170 | 0.2079 | `72k-single-48k-p34` | +0.0114 | 0.58× | +0.0100 | −0.0119 | **gate: inside the spread** — the maps alone match all 34 on KL |
+| `72k-ladder-48k-c6` | 1.4792 | 0.4145 | 0.1954 | `72k-single-48k` | +0.0076 | 0.39× | +0.0045 | −0.0230 | **gate: inside the spread** |
+| `72k-ladder-48k-c3` | 1.5018 | 0.4040 | 0.2214 | `72k-single-48k` | +0.0302 | 1.6× | −0.0060 | +0.0030 | **gate: not a result** — KL rises 1.6 spreads |
 | `792k-single-2880k-recipe` | 1.3664 | 0.4080 | 0.2245 | `792k-slow-2880k` | +0.1992 | 5.1× | −0.0435 | −0.0264 | **gate: not a result** — the recipe costs |
+| `792k-ladder-2496k` | 1.2275 | 0.4290 | 0.2366 | — | — | — | — | — | reference: the six-cycle ladder at 2,496,000 samples |
 | `792k-slow-2880k` | 1.1672 | 0.4515 | 0.2509 | — | — | — | — | — | reference: the best line |
+| `792k-slow-2880k` | 1.1672 | 0.4515 | 0.2509 | `792k-ladder-2496k` | −0.0603 | 1.55× | +0.0225 | +0.0143 | **gate: result** — the slow tail pays: the same ladder, one more cycle, and all three columns rise |
 
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL
-rose by 0.9 spreads. One column cannot carry a verdict here; three are required,
+rose by 1.8 spreads. One column cannot carry a verdict here; three are required,
 and they disagree.
 
 ## What the gate cannot do
@@ -72,8 +89,3 @@ is not a strength measure: a move can score better on all three columns and stil
 play worse, and nothing in this repository measures play yet. A Stockfish match
 harness is the missing half, deliberately deferred; until it exists, "result"
 means "moved the three measured numbers the right way", not "plays better".
-| `72k-single-48k-pins` | 1.4921 | 0.4085 | 0.2156 | `72k-single-48k-plain` | +0.0286 | 1.47× | −0.0085 | −0.0007 | **gate: not a result** — KL rises |
-| `72k-single-48k-checks` | 1.4094 | 0.4155 | 0.2242 | `72k-single-48k-plain` | −0.0541 | 2.77× | −0.0015 | +0.0079 | **gate: result** — top-1 flat within noise |
-| `72k-single-48k-see` | 1.4423 | 0.4260 | 0.2236 | `72k-single-48k-plain` | −0.0212 | 1.09× | +0.0090 | +0.0073 | **gate: result** — all three clear |
-| `72k-single-48k-king` | 1.4662 | 0.4145 | 0.2214 | `72k-single-48k-plain` | +0.0027 | 0.14× | −0.0025 | +0.0051 | **gate: inside the spread** |
-| `72k-single-48k-rays` | 1.4827 | 0.4070 | 0.2235 | `72k-single-48k-plain` | +0.0192 | 0.99× | −0.0100 | +0.0072 | **gate: inside the spread** |

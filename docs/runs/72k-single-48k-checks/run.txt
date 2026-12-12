@@ -11,5 +11,8 @@ samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
 parameters: 814085 = the facts encoding's 813,829 plus one 128-wide embedding row per extra plane
 note:       one group against the control: the facts encoding plus whether the side to move is in check, and the squares from which the enemy king is attacked.
             Read against 72k-single-48k-plain (kl 1.4635) and the four-run 48k spread of 0.0195.
+reading:    gate: bought by hedging, not a result. KL falls 0.0541 - 2.8x the 0.0195 spread - but
+            top-1 falls 0.0015 with it, which is the trade the gate refuses: the KL is bought by
+            flattening the peak toward the teacher's tail.
 moved:      after the run the checkpoints were copied to the default workspace, so
             checkpoints/72k-single-48k-checks/ is where the weights are.

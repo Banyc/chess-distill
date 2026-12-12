@@ -1,20 +1,20 @@
-command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill generate \
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill generate \
               --out /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d1-2k \
               --positions 2000 --depth 1 --multipv 4 --max-plies 100 --skip-plies 8 --seed 2 \
               --records-per-shard 2000 --stockfish /usr/bin/stockfish
             the seed, skip and plies are holdout-d10-2k's, so only the label depth changed
 positions:  2,000 FENs on each side, compared with `strings ... | sort -u` over the shard bodies:
             2,000 in both, `comm -3` empty - the two holdouts are FEN-for-FEN the same positions
-teachers:   /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill teacher-gap \
+teachers:   /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill teacher-gap \
               --a /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k \
               --b /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d1-2k
             matched 1977 top1 0.5372 kl_ab 1.0056 kl_ba 0.7996 entropy_a 0.8778 entropy_b 0.8180
             (1977 positions share at least one reported move; the depth-1 teacher names the depth-10
             best move 54% of the time and is 1.01 nats away from it)
-eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu \
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill eval-gpu \
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d1-2k \
               --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k/final
-            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu \
+            /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill eval-gpu \
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d1-2k \
               --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8/final
 device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>

@@ -14,7 +14,7 @@ samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
 parameters: 813829
 note:       the control for the bias and loop arms: the same recipe, the same path and the same budget,
             with `--model plain`. One seed, and burn draws the initialisation per run, so this is one
-            arm and not a spread; the 48,000-sample spread has never been measured anywhere here.
+            arm and not a spread; the 48,000-sample spread is measured since: 0.0195 across four draws on this path (`gates.md`).
 variant:    final/model.toml records `variant = "plain"`, so the checkpoint names the graph it was built
             for and eval refuses a --model that names another.
 moved:      after the run the checkpoints were copied to the default workspace, so

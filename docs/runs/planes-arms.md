@@ -11,7 +11,7 @@ budget — so a difference is the eight planes and the unseeded initialisation.
 | `72k-single-48k-p26` | 26 | 48,000 | 1,500 | 1.6765 | 0.1876 | 0.3695 | 0.6949 | 1.6144 |
 | `72k-single-48k-p34` | 34 | 48,000 | 1,500 | **1.4537** | 0.2198 | 0.4070 | 0.1472 | 1.3654 |
 
-- **0.2228 nats**, 5.7× the 0.0389 spread measured at 792k samples. The arms
+- **0.2228 nats**, 11.4× the 0.0195 spread measured at this budget. The arms
   also separate early: at step 200 the training `kl` column reads 2.1861 against
   1.8093, and the gap is still there in the final 200-step mean (1.6144 against
   1.3654).
@@ -27,9 +27,8 @@ budget — so a difference is the eight planes and the unseeded initialisation.
 ## What this does not settle
 
 One seed per arm, and the initialisation is unseeded (`Var::randn`, no seed API
-in candle 0.11), so this is a single pair. The effect is 5.7× the largest spread
-measured anywhere in this repository, but the spread at 48,000 samples has never
-been measured. The mechanism is also unattributed: eight planes went in at once,
+in candle 0.11), so this is a single pair. The effect is 11.4× the 0.0195 spread
+measured at this budget. The mechanism is also unattributed: eight planes went in at once,
 and the value head's movement says most of the gain could be the material and
 attack planes rather than the mobility and threat planes.
 

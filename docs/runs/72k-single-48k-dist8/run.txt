@@ -1,23 +1,22 @@
-command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
-              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-dist8/model.toml \
-              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-dist8/train.toml \
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill train-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill/docs/runs/72k-single-48k-dist8/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill/docs/runs/72k-single-48k-dist8/train.toml \
               --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-dist8
-eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-dist8/final
-            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-dist8/final
-device:     Vulkan, alone on the device
-distil:     distil = 8. Every step builds a target with the model's own one-ply search,
-            softmax(logit + 4 * (-v(child))) over the legal moves, with the logits and the child
-            values as constants, and trains the plain forward pass against it. The model config has
-            no lookahead key, so the checkpoint is scored and played by the plain path: the search
-            exists only in the target, which is the opposite shape from the arm that regressed when
-            its search was removed (72k-single-48k-la64-plain, 1.5976).
-clock:      final saved 16:49:26; no cross-arm clock comparison is made
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-dist8/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-dist8/final
+device:     Device<Autodiff { device: Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan })), checkpointing: Disabled }>, alone
+distil:     train.toml carries distil = 8. Every step builds a target from the model's own one-ply search,
+            softmax(logit + 4 * (-v(child))) over the legal moves with 8 candidates, the child values read
+            as numbers, and the plain forward pass is trained against it. The model config has no lookahead
+            key, so the checkpoint is scored by the plain path: the search exists only in the target.
 samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
 parameters: 813829
-reference:  72k-single-48k, the same budget against the teacher's own target: kl 1.4716, top-1 0.4100,
-            overlap 0.2184
-reading:    gate: inside the spread. +0.0115 nats, 0.30x the 0.0389 spread, top-1 +0.0005 and overlap
-            +0.0006: four decimals of nothing. At 0.67 epochs the prior the search refines is still
-            near uniform, so the target is close to softmax(4 * -v(child)) rather than an improvement
-            on a trained policy, and this budget cannot answer whether distillation pays. What it does
-            establish is that the plain path costs nothing when the search lives only in the target.
+clock:      step-0000500 01:39:54 -> final 01:44:37, from artifact timestamps; no cross-arm clock comparison
+reference:  72k-single-48k, the same budget against the teacher's own target: kl 1.4716, top-1 0.4100, overlap 0.2184
+reading:    gate: not a result. KL ends at 4.2641, +2.7925 against the teacher, 143x the 0.0195 spread, with
+            top-1 -0.1185 and overlap -0.0235. The run distils what it was given and drifts from the
+            teacher: its own target KL falls to 0.0745 by step 1,500 while the teacher KL reaches 4.2641.
+            A self-target built from the moving weights is a self-training loop with no teacher anchor,
+            and the 4x value term dominates the prior it started from. This pilot measures exactly that
+            design, as specified; the anchored variant (target read from frozen weights, or the teacher
+            kept in the loss) is a different experiment and is not in this record.

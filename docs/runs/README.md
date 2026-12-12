@@ -400,13 +400,14 @@ shell's four-hour window twice on this host; `run.txt` records the split.
 
 ## The four gates
 
-Each phase answered one question, and the second seed's 0.0389 spread is the
-tolerance throughout.
+Each phase answered one question. The second seed's 0.0389 spread is the
+tolerance for the 792,000-sample phases; the 48,000-sample screens use the
+0.0195 measured there.
 
 | phase | question | run | result | vs reference | verdict |
 |---|---|---|---|---|---|
 | A | positions or schedule? | 552k through the 792k ladder, 2,496,000 samples | 1.2882 | +0.0607 vs 1.2275 = 1.56× | positions pay, modestly: 73% of the earlier 0.2253 was schedule |
-| B | had 792k converged? | one slow cycle, 2,880,000 samples | **1.1672** | −0.0603 vs 1.2275 = 1.55× | early-stopped; 3.64 epochs is the new best |
+| B | had 792k converged? | one slow cycle, 2,880,000 samples | **1.1672** | −0.0603 vs 1.2275 = 1.55×, top-1 0.4290 → 0.4515, overlap 0.2366 → 0.2509 | gate: result — early-stopped; 3.64 epochs is the new best |
 | C | is depth a better currency? | 240,200 depth-10 against 240,000 depth-8, 873,600 samples | 1.5377 vs 1.5468 | 0.0091 = 0.23× | not separable; teacher depth buys nothing at this budget |
 | D | does the corpus pay past 792k? | 1.192M positions at 3.64 epochs, 4,338,880 samples | 1.1944 | +0.0272 vs 1.1672 = 0.70× | no gain; the corpus knee is at 792k for this ratio |
 
@@ -419,8 +420,10 @@ and shrinks in size.
 ![552k through the 792k ladder against 792k](figures/fig-claim-confound.svg)
 
 **The winner had not converged.** A single slow cycle on the 792k model — the
-same test that paid 1.68× at 552k — pays 1.55× here too, so 3.15 epochs was not
-its saturation and the best line is now **1.1672** at 3.64 epochs.
+same test that paid 1.68× at 552k — pays 1.55× here too, and both other columns
+rise with it (top-1 0.4290 → 0.4515, overlap 0.2366 → 0.2509), so under the gate
+it is a result rather than a hedge: 3.15 epochs was not the model's saturation,
+and the best line is now **1.1672** at 3.64 epochs.
 
 **Teacher depth is not the currency.** A 240,200-position depth-10 corpus
 (three seed-9/10/11 generations; `corpus.txt` records all three) and a
@@ -457,7 +460,7 @@ Three questions were put to the same 48,000-sample budget (1,500 steps at batch
 Planes 26–33 hold squares attacked by each side and by each side's pawns, the
 side-to-move's mobility per square, its attacked pieces, the opponent's, and the
 material balance — one ply of facts, read off the position once. 0.2228 nats,
-5.7× the spread, and the value head moves most, which is what material and attack
+11.4× the spread, and the value head moves most, which is what material and attack
 maps should do. Nothing here searches: the planes are in the input.
 
 ![26 planes against 34 at 48,000 samples](figures/fig-claim-facts.svg)
@@ -473,8 +476,8 @@ maps should do. Nothing here searches: the planes are in the input.
 
 Widening the candidate set is what pays. The top-eight rule can only re-rank the
 prior it was given and lands 0.0349 *above* no lookahead; every legal move lands
-0.2097 *below* it, 5.4× the spread, for the same 64 children per position. A
-second ply over eight candidates is +0.0059, a seventh of a spread.
+0.2097 *below* it, 10.8× the spread, for the same 64 children per position. A
+second ply over eight candidates is +0.0059, three tenths of a spread.
 
 Two further measurements decide what that means. Scored against a depth-1
 teacher on the same 2,000 positions (`holdout-d1/`), the top-eight penalty
@@ -508,22 +511,27 @@ encoder work per move. The 48,000-sample screens put the later questions on
 record against the measured **0.0195** spread (`gates.md`):
 
 - **Attention does not separate.** The pair-bias arm is +0.0109 nats and the
-  tied loop +0.0252 against the plain control, 0.28× and 0.65× the spread.
+  tied loop +0.0252 against the plain control, 0.56× and 1.29× the spread; the
+  loop is worse than the spread, in the direction of a loss.
 
   ![pair bias and tied loop against the plain control](figures/fig-claim-attention.svg)
 
 - **Cycle shape does not pay.** Six shorter cycles land +0.0076 and three
-  +0.0302 above the one-cycle arm, 0.20× and 0.78×.
+  +0.0302 above the one-cycle arm, 0.39× and 1.6×.
 
   ![six and three shorter cycles](figures/fig-claim-cycles.svg)
 
-- **Symmetry augmentation does not pay.** Mirrored batches land +0.0155,
-  0.40×, with no overfitting at 0.67 epochs to relieve.
+- **Symmetry augmentation costs accuracy.** Mirrored batches land +0.0636,
+  3.3×, and top-1 (−0.0150) and overlap (−0.0301) fall with them; the value
+  head pays most, 0.1694 → 0.5202, which is what flipping half the batch's
+  value sign does when the head has 0.33 epochs to absorb it.
 
   ![mirrored batches at 48,000 samples](figures/fig-claim-symmetry.svg)
 
-- **Detached search distillation does not pay.** The self-distilled target
-  lands +0.0115, 0.30×: the plain path costs nothing, and the gain is unmeasured.
+- **Detached search distillation diverges.** The self-distilled target ends at
+  4.2641, +2.7925: it fits its own search (target KL 0.0745) and drifts from the
+  teacher, because a target built from the moving weights has no teacher anchor
+  and the 4× value term dominates the prior it started from.
 
   ![the self-distilled target](figures/fig-claim-distillation.svg)
 
@@ -533,8 +541,10 @@ record against the measured **0.0195** spread (`gates.md`):
 
   ![material only against the attack maps](figures/fig-claim-split.svg)
 
-- **`checks` and `see` are the one-ply groups that pay.** Both clear the gate
-  against the plain control; `king`, `rays` and `pins` do not.
+- **`see` is the one one-ply group that clears the gate.** `checks` does not: its
+  KL falls 2.8 spreads but top-1 falls 0.0015 with it, which is the trade the gate
+  exists to refuse — the KL is bought by flattening the peak toward the teacher's
+  tail. `king`, `rays` and `pins` are inside the spread or worse.
 
   ![the five one-ply plane groups](figures/fig-claim-groups.svg)
 
@@ -553,8 +563,16 @@ record against the measured **0.0195** spread (`gates.md`):
 
   ![control and checks against teacher entropy](figures/fig-checks-buckets.svg)
 
-The full-recipe runs at 792,000 positions are in flight and are not in this
-record. Details: `plane-groups.md`, `attention-arms.md`, `diagnostics.md`,
+The 34-plane run at 792,000 positions landed after the screens — not the
+batch-128 recipe, which is 1.3664 and 5.1 spreads worse — and it is the one arm
+in this record whose lever was still paying at the top of the budget curve. The
+34-plane encoding on the best line's own ladder-then-slow-tail schedule, 2,880,000 samples, no lookahead, reaches **1.0252** against the
+26-plane line's 1.1672: −0.1420, 3.65× the 0.0389 spread, with top-1 0.4515 →
+0.4950 and overlap 0.2509 → 0.2789 both rising. Under the gate that is a
+result, not a hedge, and it is free at inference: eight more planes, nothing
+added to the search.
+
+![the 34-plane encoding against the 26-plane line at the top of the budget](figures/fig-claim-exploit.svg) Details: `plane-groups.md`, `attention-arms.md`, `diagnostics.md`,
 `gates.md`.
 
 The gate is not a strength measure: the best line scored 0.120 against Stockfish
@@ -563,10 +581,13 @@ playing strength.
 
 ## Files
 
-Each trained run's `docs/runs/<name>/` holds `metrics.csv` (one row per step),
-`train.toml`, `eval.txt` (the `eval` line, reproducible byte for byte) and
-`run.txt` (the command, the device, the shell's wall clock and the parameter
-count). `72k-ladder-768k-avg/` trains nothing, so it holds `eval.txt`,
+Each trained run's `docs/runs/<name>/` holds the configs (`train.toml`, or
+`cycle<i>.toml` and `model.toml`), `eval.txt` (the `eval` line, reproducible byte
+for byte) and `run.txt` (the command, the device, the shell's wall clock and the
+parameter count). `metrics.csv` (one row per step) sits beside them where the run
+kept it in this checkout; the runs trained from the default workspace keep it
+under `checkpoints/<name>/metrics.csv` instead. `72k-ladder-768k-avg/` trains
+nothing, so it holds `eval.txt`,
 `parents.txt` with both parents' lines, and `run.txt` for the merge.
 `abandoned.md` keeps the last numbers of runs whose checkpoints could not be
 salvaged, so nothing was deleted without a trace. `NAMING.md` gives the naming
@@ -633,7 +654,7 @@ chess-distill plot --scaling docs/runs/ladder.csv --corpus 72000 \
 # one claim figure per row group of claims.csv
 for claim in capacity depth encoding merge fixed-budget confound repetition \
     seeds knee facts split lookahead cycles symmetry distillation recipe \
-    attention groups; do
+    attention groups exploit; do
     chess-distill plot --compare docs/runs/claims.csv --figure "$claim" \
         --out "docs/runs/figures/fig-claim-$claim.svg"
 done
@@ -660,5 +681,5 @@ chess-distill plot --curve docs/runs/checks-buckets.csv \
 - The 72,000-position corpus mixes two teacher depths: 12,000 targets at depth 10
   and 60,000 at depth 8, so "data" here also weakens the teacher for 83% of the
   records.
-- The full-recipe runs at 792,000 positions are in flight; this record reads none
-  of their results.
+- The full-recipe comparison at 792,000 positions is in this record: 1.3664 for
+  batch 128 and no weight decay against the best line's 1.1672.

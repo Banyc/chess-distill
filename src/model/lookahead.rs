@@ -795,7 +795,7 @@ impl PolicyNet {
 }
 
 /// `softmax` over a slice of logits, in host arithmetic.
-fn softmax_host(values: &[f32]) -> Vec<f32> {
+pub(crate) fn softmax_host(values: &[f32]) -> Vec<f32> {
     let max = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let exp: Vec<f32> = values.iter().map(|value| (value - max).exp()).collect();
     let total: f32 = exp.iter().sum();

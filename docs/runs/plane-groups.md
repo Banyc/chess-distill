@@ -7,7 +7,7 @@ the four-run 48k spread measured here, 0.0195.
 
 | arm | planes | kl | Δ vs control | ×spread | top-1 | overlap | gate |
 |---|---|---|---|---|---|---|---|
-| `72k-single-48k-checks` | 36 | **1.4094** | −0.0541 | 2.77× | 0.4155 | 0.2242 | result: highest KL gain |
+| `72k-single-48k-checks` | 36 | **1.4094** | −0.0541 | 2.8× | 0.4155 | 0.2242 | bought by hedging: top-1 falls with the KL |
 | `72k-single-48k-see` | 35 | 1.4423 | −0.0212 | 1.09× | 0.4260 | 0.2236 | result: clears all three |
 | `72k-single-48k-king` | 36 | 1.4662 | +0.0027 | 0.14× | 0.4145 | 0.2214 | inside the spread |
 | `72k-single-48k-rays` | 42 | 1.4827 | +0.0192 | 0.99× | 0.4070 | 0.2235 | inside the spread |
@@ -16,9 +16,9 @@ the four-run 48k spread measured here, 0.0195.
 - **The enemy king's attack zone pays.** `checks` adds two planes — whether the
   side to move is in check, and the squares from which the enemy king can be
   attacked — and moves KL 2.77 spreads for 128 parameters per plane. Its top-1
-  dips 0.0015 on 2,000 positions, which is a tenth of the proportion's own
-  noise, so it is recorded as flat rather than as the gate's `bought by
-  hedging`; overlap rises 0.0079.
+  dips 0.0015 while overlap rises 0.0079, so the gate records it as `bought by
+  hedging`: the KL is bought by flattening the peak toward the teacher's tail,
+  and a column that falls cannot be licensed by one that rises.
 - **Capture values pay, cleanly.** `see`, one plane of swap-list value per
   square, clears all three gates: KL −0.0212, top-1 +0.0090, overlap +0.0073.
   It is the only arm with no caveat.

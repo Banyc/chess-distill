@@ -37,10 +37,10 @@ not from an exclusivity claim.
 
 ## Verdict
 
-**It does not beat the baseline.** +0.0349 nats on the depth-10 holdout, 0.90× the
-0.0389 spread measured at 792,000 samples; on the depth-8 holdout, +0.0286,
-0.74×. Inside one spread, so this pair cannot separate "no effect" from a small
-cost, and it certainly does not show a gain. The 192,000-sample gate is therefore
+**It does not beat the baseline.** +0.0349 nats on the depth-10 holdout, 1.8× the
+0.0195 spread measured at this budget; on the depth-8 holdout, +0.0286, 1.5×.
+It clears the spread in the direction of a loss: this pair does not separate "no
+effect" from a small cost, it prices one. The 192,000-sample gate is therefore
 not climbed: the goal's rule was that only a pilot beyond the spread buys the
 next rung.
 
@@ -65,12 +65,10 @@ peak without widening the tail.
 - The value head gets worse (0.1694 → 0.2785) because every step now also pushes
   gradient through the children; the trunk is shared and the value target is the
   parent's only.
-- One pair, unseeded initialisation, on a device shared with another training run. A second pair would put a number on the
-  spread at this budget, which has never been measured; the 0.0389 borrowed here
-  comes from 792,000 samples. Borrowing it is generous to the arm rather than to
-  the baseline: the spread is initialisation noise, initialisation matters more
-  the fewer samples a run sees, so the true spread at 48,000 samples is at least
-  0.0389 - and +0.0349 fails to clear even the smaller, borrowed one.
+- One pair, unseeded initialisation, on a device shared with another training run.
+  The spread at this budget is measured now — 0.0195 across four draws, `gates.md` —
+  and +0.0349 is 1.8× it, so the pair is a cost rather than an effect too small
+  to see.
 
 ## Reproduce
 
@@ -108,8 +106,8 @@ with `strings | sort -u | comm`):
 
 | scored against | off | 8 candidates | difference |
 |---|---|---|---|
-| depth 10 | 1.4716 | 1.5065 | **+0.0349** (0.90× the 0.0389 spread) |
-| depth 1 | 1.7381 | 1.7392 | **+0.0011** (0.03×) |
+| depth 10 | 1.4716 | 1.5065 | **+0.0349** (1.8× the 0.0195 spread) |
+| depth 1 | 1.7381 | 1.7392 | **+0.0011** (0.06×) |
 
 **Verdict: answers the teacher question, and the answer is that the penalty was
 never about chess.** Against a myopic teacher the lookahead costs nothing at all,
@@ -123,7 +121,8 @@ holdout is the only one of the two that can see it.
 
 **Verdict: answers it.** Widening the candidates from the prior's top eight to
 every legal move turns a 0.0349-nat loss into a **0.2097-nat gain** at the same
-48,000 samples — 5.4× the spread, and 0.2446 better than the eight-candidate arm
+48,000 samples — 10.8× the 0.0195 spread measured at this budget, and 0.2446 better
+than the eight-candidate arm
 for the same number of children per position. The top-8 rule could only ever
 re-rank the prior it was given, so it was confirming itself; given every legal
 move, one ply of the model's own value is the best result this line has produced.
@@ -131,7 +130,7 @@ move, one ply of the model's own value is the best result this line has produced
 ### 3. Depth without breadth does nothing
 
 **Verdict: answers the plies question, negatively.** Two plies at eight
-candidates lands at 1.4775 — **+0.0059, 0.15× the spread**, indistinguishable
+candidates lands at 1.4775 — **+0.0059, 0.30× the 0.0195 spread**, indistinguishable
 from no lookahead at all — and 0.2156 *worse* than spending the same 64 children
 on breadth instead of depth (`72k-single-48k-la64`). Deeper search over a narrow
 candidate set is not a substitute for wide search over a shallow one here; the
@@ -140,8 +139,9 @@ gain in measurement 2 came from breadth, not from the extra ply.
 ### What this does not settle
 
 - One arm per configuration, unseeded initialisation, so `72k-single-48k-la64`'s −0.2097
-  has no within-configuration spread of its own; it is 5.4× the 0.0389 measured
-  at 792k, and the next step is a second all-candidates arm rather than a claim.
+  has no within-configuration spread of its own; it is 10.8× the 0.0195 measured
+  at this budget, and the next step is a second all-candidates arm rather than a
+  claim.
 - The two-ply arm uses 8 candidates at *both* levels. Two plies over all legal
   moves is unmeasured, and it is the combination measurement 2 says is worth
   trying (64 × 64 children, about 16× this arm's cost per step).

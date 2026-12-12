@@ -166,6 +166,35 @@ mod mirror_tests {
     }
 
     #[test]
+    fn the_mirror_maps_the_legal_moves_onto_the_mirrored_boards_moves() {
+        // Exactness for the target indices: the image of a position's legal
+        // moves under the index mirror is exactly the mirrored position's own
+        // legal moves, so a mirrored sample's target rows stay attached to the
+        // moves they score.
+        use crate::board::mv::{MoveIndex, index, mirror_index};
+        for fen in [
+            // A hand-checked one: white king e1, white pawn e2, black king e8.
+            "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1",
+            "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            "4k3/8/8/3pP3/8/8/8/4K3 w - - 0 2",
+        ] {
+            let position = from_fen(fen).unwrap();
+            let mirrored = mirror180(&position).unwrap();
+            let mut image: Vec<MoveIndex> = legal_moves(&position)
+                .iter()
+                .map(|mv| mirror_index(index(*mv)))
+                .collect();
+            let mut theirs: Vec<MoveIndex> = legal_moves(&mirrored)
+                .iter()
+                .map(|mv| index(*mv))
+                .collect();
+            image.sort_unstable();
+            theirs.sort_unstable();
+            assert_eq!(image, theirs, "{fen}");
+        }
+    }
+
+    #[test]
     fn the_mirror_is_its_own_inverse() {
         for fen in [
             "4k3/8/8/8/8/8/8/4K3 w - - 0 1",

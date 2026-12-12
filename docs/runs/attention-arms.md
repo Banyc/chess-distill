@@ -12,12 +12,13 @@ the same parameters. The control is the same recipe, path and budget with
 | `72k-single-48k-bias` | bias | 814,054 | 1.4744 | 0.2168 | 0.4175 | 0.1617 |
 | `72k-single-48k-loop` | loop | 813,829 | 1.4887 | 0.2156 | 0.4135 | 0.1720 |
 
-- **Neither arm separates from the control.** The bias arm is +0.0109 nats,
-  0.28x the 0.0389 spread; the loop arm is +0.0252, 0.65x. Both land above the
-  control rather than below it, so the direction is not even suggestive.
+- **The bias arm sits inside the spread; the loop arm does not, in either
+  direction.** The bias arm is +0.0109 nats, 0.56x the 0.0195 spread; the loop arm
+  is +0.0252, 1.29x, so it is worse than the control by more than the spread —
+  a result in the wrong direction, not a separation in favour of attention.
 - **The control is the recorded baseline.** 1.4635 against `72k-single-48k`'s
-  1.4716 on the same path (-0.0081, 0.21x) and `72k-single-48k-p34`'s 1.4537 on
-  the candle path (+0.0098, 0.25x), so the three-way comparison is the
+  1.4716 on the same path (-0.0081, 0.42x) and `72k-single-48k-p34`'s 1.4537 on
+  the candle path (+0.0098, 0.50x), so the three-way comparison is the
   architecture, not the backend.
 - **The second pass costs compute and buys nothing here.** 0.305 against 0.240
   s/step, on a shared device, for the same parameters and the same 1,500 steps.
@@ -26,8 +27,8 @@ the same parameters. The control is the same recipe, path and budget with
 
 ## What this does not settle
 
-The 48,000-sample spread has never been measured anywhere in the repository, and
-one seed per arm cannot separate a 0.01-nat effect from initialisation. The
+The 48,000-sample spread is 0.0195 across four draws (`gates.md`), and one seed
+per arm still cannot separate a 0.01-nat effect from initialisation. The
 horizon may also be the whole story: tying the stack doubles the depth that
 1,500 steps have to train through, so "no help at 48,000 samples" is not "no
 help once there are samples to use it". Both arms need a second seed at this

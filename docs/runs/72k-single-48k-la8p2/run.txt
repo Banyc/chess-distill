@@ -1,10 +1,10 @@
-command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu \
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill train-gpu \
               --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
-              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la8p2/model.toml \
-              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-la8p2/train.toml \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill/docs/runs/72k-single-48k-la8p2/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill/docs/runs/72k-single-48k-la8p2/train.toml \
               --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8p2
-eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8p2/final
-            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8p2/final
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8p2/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-la8p2/final
 device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
 exclusive:  this arm held the device alone. The user's 792k-recipe-2880k (PID 4112318) had ended at
             04:13:20, nine hours before this arm; no chess-distill process was running beside it.
@@ -16,7 +16,7 @@ parameters: 813829
 rule:       a finished child takes its terminal value (0 stalemated, -1 checkmated) because the rule
             weighs its replies and a finished game has none. At one ply the rule stays "minus the
             child's value" for every child, which is why the depth-1 records still reproduce exactly.
-reading:    KL 1.4775 against the baseline's 1.4716: +0.0059, 0.15x the 0.0389 spread - no effect, and
+reading:    KL 1.4775 against the baseline's 1.4716: +0.0059, 0.30x the 0.0195 spread - no effect, and
             0.2156 worse than spending the same 64 children on breadth (`72k-single-48k-la64`, 1.2619).
 names:      canonicalised after the run: the record was written under docs/runs/one-ply-* and the
             checkpoints under checkpoints/one-ply-*; both now live under this name, and the commands

@@ -36,8 +36,8 @@ lookahead,search removed from the 64-candidate arm,1.5976,1.4716
 # Schedule shape and augmentation at the same 48,000 samples.
 cycles,6 shorter cycles at 48k samples,1.4792,1.4716
 cycles,3 shorter cycles at 48k samples,1.5018,1.4716
-symmetry,mirrored batches at 48k samples,1.4871,1.4716
-distillation,detached search target at 48k samples,1.4831,1.4716
+symmetry,mirrored batches at 48k samples,1.5352,1.4716
+distillation,detached search target at 48k samples,4.2641,1.4716
 # The recipe costs against the best line.
 recipe,batch 128 and no weight decay at 2880k samples,1.3664,1.1672
 # Attention architecture arms at 48,000 samples.
@@ -49,3 +49,6 @@ groups,see planes at 48k samples,1.4423,1.4635
 groups,king planes at 48k samples,1.4662,1.4635
 groups,rays planes at 48k samples,1.4827,1.4635
 groups,pins planes at 48k samples,1.4921,1.4635
+
+# The 34-plane encoding on the best line's own schedule, at the top of the budget curve.
+exploit,34 planes at 2880k samples,1.0252,1.1672

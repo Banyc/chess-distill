@@ -1,0 +1,2 @@
+holdout-d10-2k positions 2000 loss 2.4786 entropy 0.8809 kl 1.5976 overlap 0.1514 top1 0.3905 value 0.2117
+holdout-d8-2k  positions 2000 loss 2.4900 entropy 0.8795 kl 1.6105 overlap 0.1504 top1 0.3950 value 0.2071
