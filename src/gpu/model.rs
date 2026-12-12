@@ -23,6 +23,7 @@ use crate::board::position::legal_moves;
 use crate::encode::encode;
 use crate::encode::planes::{BOARD_SQUARES, ENCODED_SIZE, NUM_PLANES};
 use crate::model::lookahead::LOOKAHEAD_SCALE;
+use crate::model::pair_bias;
 use crate::model::{CONFIG_FILE, ModelConfig, WEIGHTS_FILE, square_encoding};
 use shakmaty::Position as _;
 
@@ -69,6 +70,11 @@ pub struct Net {
     pub(crate) embedding_b: Tensor<1>,
     pub(crate) position: Tensor<2>,
     pub(crate) layers: Vec<Layer>,
+    /// The direction-by-distance table every pass shares; absent when the
+    /// variant has no pair-score term.
+    pub(crate) pair_bias: Option<Tensor<1>>,
+    /// The table slot of every square pair: geometry, never a parameter.
+    pub(crate) pair_bias_slots: Option<Tensor<1, Int>>,
     pub(crate) norm_out: Tensor<1>,
     pub(crate) destination_w: Tensor<2>,
     pub(crate) destination_b: Tensor<1>,
@@ -102,7 +108,25 @@ impl Net {
                 ff_out_b: load(&map, &format!("{prefix}.ff_out.bias"), device)?,
             });
         }
+        let pair_bias = if config.variant.has_pair_bias() {
+            Some(load(&map, "encoder.pair_bias", device)?)
+        } else {
+            if map.contains_key("encoder.pair_bias") {
+                bail!(
+                    "checkpoint `{}` holds `encoder.pair_bias`, which its recorded \
+                     architecture does not use",
+                    dir.display()
+                );
+            }
+            None
+        };
+        let pair_bias_slots = config
+            .variant
+            .has_pair_bias()
+            .then(|| pair_bias_slots(device));
         Ok(Self {
+            pair_bias,
+            pair_bias_slots,
             embedding_w: load(&map, "embedding.projection.weight", device)?,
             embedding_b: load(&map, "embedding.projection.bias", device)?,
             position: encoded(device, config.d_model)?,
@@ -129,6 +153,20 @@ impl Net {
         &self.config
     }
 
+    /// The pair term for every square pair, `[1, 1, 64, 64]`, broadcast over
+    /// heads and batch at the point it is added.
+    fn expanded_pair_bias(&self) -> Option<Tensor<4>> {
+        let (Some(table), Some(slots)) = (&self.pair_bias, &self.pair_bias_slots) else {
+            return None;
+        };
+        Some(
+            table
+                .clone()
+                .select(0, slots.clone())
+                .reshape([1, 1, BOARD_SQUARES, BOARD_SQUARES]),
+        )
+    }
+
     /// `[batch, NUM_PLANES, 64]` to `[batch, 64, d_model]`.
     fn encode(&self, planes: &Tensor<3>) -> Result<Tensor<3>> {
         let dims = planes.dims();
@@ -148,8 +186,11 @@ impl Net {
                 .unsqueeze_dim::<3>(0)
                 .expand([batch, BOARD_SQUARES, d]);
         let mut x = x.add(position);
-        for layer in &self.layers {
-            x = layer.forward(x, &self.config);
+        let pair_bias = self.expanded_pair_bias();
+        for _ in 0..self.config.variant.passes() {
+            for layer in &self.layers {
+                x = layer.forward(x, &self.config, pair_bias.as_ref());
+            }
         }
         Ok(rms_norm(x, &self.norm_out, d))
     }
@@ -207,7 +248,12 @@ impl Net {
         );
         let child_legal: Vec<Vec<MoveIndex>> = child_positions
             .iter()
-            .map(|child| legal_moves(child).iter().map(|mv| move_index(*mv)).collect())
+            .map(|child| {
+                legal_moves(child)
+                    .iter()
+                    .map(|mv| move_index(*mv))
+                    .collect()
+            })
             .collect();
         // A finished child has no policy to read and no reply to weigh: at two
         // plies its value is a fact of the rules. At one ply the rule stays
@@ -224,10 +270,14 @@ impl Net {
                 &self.device,
             );
             let live_planes = children.clone().select(0, index.clone());
-            let live_legal: Vec<Vec<MoveIndex>> =
-                live.iter().map(|child| child_legal[*child].clone()).collect();
-            let live_positions: Vec<Position> =
-                live.iter().map(|child| child_positions[*child].clone()).collect();
+            let live_legal: Vec<Vec<MoveIndex>> = live
+                .iter()
+                .map(|child| child_legal[*child].clone())
+                .collect();
+            let live_positions: Vec<Position> = live
+                .iter()
+                .map(|child| child_positions[*child].clone())
+                .collect();
             let live_scores = self.node_scores(
                 &live_planes,
                 &live_legal,
@@ -430,7 +480,10 @@ impl Net {
     ) -> Result<(LegalLogits, Tensor<1>)> {
         match self.config.lookahead {
             Some(candidates) => self.forward_with_lookahead(planes, legal, positions, candidates),
-            None => Ok((self.forward_legal(planes, legal)?, self.forward_value(planes)?)),
+            None => Ok((
+                self.forward_legal(planes, legal)?,
+                self.forward_value(planes)?,
+            )),
         }
     }
 
@@ -443,7 +496,8 @@ impl Net {
         let flat = x.clone().reshape([tokens, d]);
         let destinations = dense(flat.clone(), &self.destination_w, &self.destination_b, d)
             .reshape([batch, BOARD_SQUARES, d]);
-        let pairs = x.clone()
+        let pairs = x
+            .clone()
             .matmul(destinations.swap_dims(1, 2))
             .div_scalar((d as f64).sqrt());
         let promotions = dense(flat, &self.promotion_w, &self.promotion_b, PROMOTION_ROLES)
@@ -541,9 +595,19 @@ impl Net {
         let (destination_w, destination_b) = dense(d, d);
         let (promotion_w, promotion_b) = dense(d, PROMOTION_ROLES);
         let (value_w, value_b) = dense(d, 1);
+        let pair_bias = config
+            .variant
+            .has_pair_bias()
+            .then(|| Tensor::<1>::zeros([pair_bias::ENTRIES], device).require_grad());
+        let pair_bias_slots = config
+            .variant
+            .has_pair_bias()
+            .then(|| pair_bias_slots(device));
         Ok(Self {
             position: encoded(device, d)?,
             layers: (0..config.n_layers).map(|_| layer()).collect(),
+            pair_bias,
+            pair_bias_slots,
             norm_out: Tensor::<1>::ones([d], device).require_grad(),
             embedding_w,
             embedding_b,
@@ -568,6 +632,9 @@ impl Net {
         self.embedding_w = self.embedding_w.require_grad();
         self.embedding_b = self.embedding_b.require_grad();
         self.norm_out = self.norm_out.require_grad();
+        if let Some(table) = self.pair_bias {
+            self.pair_bias = Some(table.require_grad());
+        }
         self.destination_w = self.destination_w.require_grad();
         self.destination_b = self.destination_b.require_grad();
         self.promotion_w = self.promotion_w.require_grad();
@@ -639,6 +706,9 @@ impl Net {
             put(&mut map, &format!("{prefix}.ff_out.bias"), &layer.ff_out_b)?;
         }
         put(&mut map, "encoder.norm_out.weight", &self.norm_out)?;
+        if let Some(table) = &self.pair_bias {
+            put(&mut map, "encoder.pair_bias", table)?;
+        }
         put(&mut map, "head.destination.weight", &self.destination_w)?;
         put(&mut map, "head.destination.bias", &self.destination_b)?;
         put(&mut map, "head.promotion.weight", &self.promotion_w)?;
@@ -666,12 +736,21 @@ fn put<const D: usize>(
 }
 
 impl Layer {
-    fn forward(&self, x: Tensor<3>, config: &ModelConfig) -> Tensor<3> {
+    fn forward(
+        &self,
+        x: Tensor<3>,
+        config: &ModelConfig,
+        pair_bias: Option<&Tensor<4>>,
+    ) -> Tensor<3> {
         let dims = x.dims();
         let (batch, tokens, d) = (dims[0], dims[1], dims[2]);
         let rows = batch * tokens;
 
-        let attended = self.attention(rms_norm(x.clone(), &self.norm_attention, d), config);
+        let attended = self.attention(
+            rms_norm(x.clone(), &self.norm_attention, d),
+            config,
+            pair_bias,
+        );
         let x = x.add(attended);
 
         let hidden = rms_norm(x.clone(), &self.norm_ff, d).reshape([rows, d]);
@@ -681,7 +760,12 @@ impl Layer {
         x.add(hidden)
     }
 
-    fn attention(&self, x: Tensor<3>, config: &ModelConfig) -> Tensor<3> {
+    fn attention(
+        &self,
+        x: Tensor<3>,
+        config: &ModelConfig,
+        pair_bias: Option<&Tensor<4>>,
+    ) -> Tensor<3> {
         let dims = x.dims();
         let (batch, tokens, d) = (dims[0], dims[1], dims[2]);
         let (heads, head_dim) = (config.n_heads, config.head_dim());
@@ -702,6 +786,15 @@ impl Layer {
         let scores = query
             .matmul(key.swap_dims(2, 3))
             .div_scalar((head_dim as f64).sqrt());
+        let scores = match pair_bias {
+            Some(bias) => {
+                scores.add(
+                    bias.clone()
+                        .expand([batch, heads, BOARD_SQUARES, BOARD_SQUARES]),
+                )
+            }
+            None => scores,
+        };
         let weights = activation::softmax(scores, 3);
         let context = weights.matmul(value).swap_dims(1, 2).reshape([rows, d]);
         dense(context, &self.out_w, &self.out_b, d).reshape([batch, tokens, d])
@@ -731,6 +824,13 @@ fn encoded(device: &Device, d_model: usize) -> Result<Tensor<2>> {
         TensorData::new(square_encoding(d_model), [BOARD_SQUARES, d_model]),
         device,
     ))
+}
+
+/// The pair-table slots as burn indices.
+fn pair_bias_slots(device: &Device) -> Tensor<1, Int> {
+    let slots: Vec<i64> = pair_bias::slots().into_iter().map(i64::from).collect();
+    let length = slots.len();
+    Tensor::<1, Int>::from_data(TensorData::new(slots, [length]), device)
 }
 
 fn load<const D: usize>(
@@ -768,6 +868,7 @@ fn unpack(index: MoveIndex) -> Result<(usize, usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ModelVariant;
 
     #[test]
     fn unpack_inverts_the_index_layout() {
@@ -789,6 +890,7 @@ mod tests {
             d_ff: 32,
             lookahead: None,
             plies: 1,
+            variant: ModelVariant::Plain,
         };
         let zeros = |shape: [usize; 1]| Tensor::<1>::zeros(shape, &device);
         let zeros2 = |shape: [usize; 2]| Tensor::<2>::zeros(shape, &device);
@@ -809,6 +911,8 @@ mod tests {
             embedding_b: zeros([16]),
             position: encoded(&device, 16).unwrap(),
             layers: vec![layer],
+            pair_bias: None,
+            pair_bias_slots: None,
             norm_out: Tensor::<1>::ones([16], &device),
             destination_w: zeros2([16, 16]),
             destination_b: zeros([16]),

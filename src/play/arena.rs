@@ -168,7 +168,7 @@ pub fn play_match(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ModelConfig;
+    use crate::model::{ModelConfig, ModelVariant};
 
     /// An opponent that always plays the first legal move, so the test does not
     /// need a Stockfish binary and the games are still decided by chess rules.
@@ -192,6 +192,7 @@ mod tests {
                 d_ff: 32,
                 lookahead: None,
                 plies: 1,
+                variant: ModelVariant::Plain,
             },
             &Device::Cpu,
         )

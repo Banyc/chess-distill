@@ -23,12 +23,9 @@ use crate::parse_device;
 /// it changes the forward pass and therefore belongs to the checkpoint.
 pub fn forward(net: &PolicyNet, batch: &Batch) -> Result<Output> {
     match net.config().lookahead {
-        Some(candidates) => net.forward_with_lookahead(
-            &batch.planes,
-            &batch.legal,
-            &batch.positions,
-            candidates,
-        ),
+        Some(candidates) => {
+            net.forward_with_lookahead(&batch.planes, &batch.legal, &batch.positions, candidates)
+        }
         None => net.forward_all(&batch.planes, &batch.legal),
     }
 }
@@ -178,6 +175,7 @@ pub fn train(
 mod tests {
     use super::*;
     use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+    use crate::model::ModelVariant;
     use candle_core::{Device, Tensor};
 
     /// A model this small trains in milliseconds, but it exercises the whole
@@ -193,6 +191,7 @@ mod tests {
                 d_ff: 32,
                 lookahead: None,
                 plies: 1,
+                variant: ModelVariant::Plain,
             },
             &device,
         )
@@ -232,6 +231,7 @@ mod tests {
             d_ff: 32,
             lookahead: None,
             plies: 1,
+            variant: ModelVariant::Plain,
         };
         let dir =
             std::env::temp_dir().join(format!("chess-distill-cpu-resume-{}", std::process::id()));
@@ -277,6 +277,7 @@ mod tests {
             d_ff: 32,
             lookahead: None,
             plies: 1,
+            variant: ModelVariant::Plain,
         };
         let net = PolicyNet::new(model_config, &device).unwrap();
         let vars: Vec<Var> = net.named_vars().into_iter().map(|(_, var)| var).collect();

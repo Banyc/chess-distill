@@ -338,6 +338,7 @@ fn scalar(value: f32, device: &Device) -> Tensor<1> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ModelVariant;
 
     /// Saving a network and loading it back returns the same parameters on the
     /// same device, which is what a continuation relies on.
@@ -351,6 +352,7 @@ mod tests {
             d_ff: 32,
             lookahead: None,
             plies: 1,
+            variant: ModelVariant::Plain,
         };
         let net = Net::init(config, &device).unwrap();
         let dir = std::env::temp_dir().join(format!("chess-distill-resume-{}", std::process::id()));

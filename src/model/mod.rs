@@ -8,17 +8,18 @@ mod encoder;
 mod head;
 pub mod lookahead;
 pub mod merge;
+pub(crate) mod pair_bias;
 pub mod position;
 mod value;
 
-pub use config::ModelConfig;
+pub use config::{ModelConfig, ModelVariant};
 pub use head::LegalLogits;
 pub use position::square_encoding;
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use candle_core::{Device, Tensor, Var, safetensors};
 
 use crate::board::MoveIndex;
@@ -135,6 +136,15 @@ impl PolicyNet {
             .with_context(|| format!("reading weights from `{}`", path.display()))?;
         let net = Self::new(config, device)?;
         let mut named_vars = net.named_vars();
+        let stray = tensors
+            .keys()
+            .find(|name| !named_vars.iter().any(|(expected, _)| expected == *name));
+        if let Some(stray) = stray {
+            bail!(
+                "checkpoint `{}` holds `{stray}`, which its recorded architecture does not use",
+                dir.display()
+            );
+        }
         for (name, var) in named_vars.drain(..) {
             let tensor = tensors.get(&name).with_context(|| {
                 format!("checkpoint `{}` has no parameter `{name}`", dir.display())
@@ -159,6 +169,7 @@ mod tests {
             d_ff: 32,
             lookahead: None,
             plies: 1,
+            variant: ModelVariant::Plain,
         }
     }
 
@@ -262,6 +273,143 @@ mod tests {
             .to_vec1::<f32>()
             .unwrap();
         assert_eq!(before, after);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Copies every parameter a second network shares by name.
+    fn share_weights(from: &PolicyNet, into: &PolicyNet) {
+        let source = from.named_vars();
+        for (name, var) in into.named_vars() {
+            if let Some((_, value)) = source.iter().find(|(other, _)| *other == name) {
+                var.set(value.as_tensor()).unwrap();
+            }
+        }
+    }
+
+    /// Stored scalars.
+    fn parameters(net: &PolicyNet) -> usize {
+        net.named_vars()
+            .iter()
+            .map(|(_, var)| var.as_tensor().elem_count())
+            .sum()
+    }
+
+    fn variant(variant: ModelVariant) -> ModelConfig {
+        let mut config = tiny();
+        config.variant = variant;
+        config
+    }
+
+    fn planes() -> Tensor {
+        Tensor::randn(0f32, 1.0, (2, NUM_PLANES, BOARD_SQUARES), &Device::Cpu).unwrap()
+    }
+
+    fn logits(net: &PolicyNet, planes: &Tensor) -> Vec<f32> {
+        net.forward(planes)
+            .unwrap()
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_zero_pair_table_leaves_the_plain_forward_untouched() {
+        let device = Device::Cpu;
+        let plain = PolicyNet::new(tiny(), &device).unwrap();
+        let biased = PolicyNet::new(variant(ModelVariant::Bias), &device).unwrap();
+        share_weights(&plain, &biased);
+        let planes = planes();
+        assert_eq!(logits(&plain, &planes), logits(&biased, &planes));
+    }
+
+    #[test]
+    fn a_moved_pair_table_changes_the_pair_scores() {
+        let device = Device::Cpu;
+        let plain = PolicyNet::new(tiny(), &device).unwrap();
+        let biased = PolicyNet::new(variant(ModelVariant::Bias), &device).unwrap();
+        share_weights(&plain, &biased);
+        let table = biased
+            .named_vars()
+            .into_iter()
+            .find(|(name, _)| name == "encoder.pair_bias")
+            .expect("the bias variant carries the table")
+            .1;
+        let moved = Tensor::full(0.5f32, pair_bias::ENTRIES, &device).unwrap();
+        table.set(&moved).unwrap();
+        let planes = planes();
+        assert_ne!(logits(&plain, &planes), logits(&biased, &planes));
+    }
+
+    #[test]
+    fn the_loop_ties_every_weight_and_runs_the_stack_twice() {
+        let device = Device::Cpu;
+        let plain = PolicyNet::new(tiny(), &device).unwrap();
+        let looped = PolicyNet::new(variant(ModelVariant::Loop), &device).unwrap();
+        let names = |net: &PolicyNet| -> Vec<String> {
+            net.named_vars().into_iter().map(|(name, _)| name).collect()
+        };
+        assert_eq!(names(&plain), names(&looped), "tying may not add a name");
+        assert_eq!(parameters(&plain), parameters(&looped));
+        share_weights(&plain, &looped);
+        let planes = planes();
+        assert_ne!(
+            logits(&plain, &planes),
+            logits(&looped, &planes),
+            "two passes cannot equal one"
+        );
+    }
+
+    #[test]
+    fn the_bias_adds_exactly_one_table() {
+        let device = Device::Cpu;
+        let plain = PolicyNet::new(tiny(), &device).unwrap();
+        let biased = PolicyNet::new(variant(ModelVariant::Bias), &device).unwrap();
+        assert_eq!(parameters(&biased), parameters(&plain) + pair_bias::ENTRIES);
+    }
+
+    #[test]
+    fn the_recorded_config_parameter_counts_hold_at_head() {
+        let config = ModelConfig::load(Path::new("configs/model/default.toml")).unwrap();
+        let device = Device::Cpu;
+        let plain = PolicyNet::new(config.clone(), &device).unwrap();
+        // The 34-plane encoding's recorded count.
+        assert_eq!(parameters(&plain), 813_829);
+
+        let mut looped = config.clone();
+        looped.variant = ModelVariant::Loop;
+        assert_eq!(
+            parameters(&PolicyNet::new(looped, &device).unwrap()),
+            813_829
+        );
+
+        let mut biased = config;
+        biased.variant = ModelVariant::Bias;
+        assert_eq!(
+            parameters(&PolicyNet::new(biased, &device).unwrap()),
+            813_829 + pair_bias::ENTRIES
+        );
+    }
+
+    #[test]
+    fn a_checkpoint_is_refused_under_another_architecture() {
+        let device = Device::Cpu;
+        let dir =
+            std::env::temp_dir().join(format!("chess-distill-variant-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        PolicyNet::new(variant(ModelVariant::Bias), &device)
+            .unwrap()
+            .save(&dir)
+            .unwrap();
+
+        // A config that disagrees with the weights is the shape a silent read
+        // would take: the table would be dropped without a word.
+        let mut recorded = ModelConfig::load(&dir.join(CONFIG_FILE)).unwrap();
+        recorded.variant = ModelVariant::Plain;
+        recorded.save(&dir.join(CONFIG_FILE)).unwrap();
+
+        let error = PolicyNet::load(&dir, &device).unwrap_err().to_string();
+        assert!(error.contains("encoder.pair_bias"), "{error}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

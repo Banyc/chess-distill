@@ -5,6 +5,74 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+/// Which attention architecture the weights were built for.
+///
+/// The variant belongs to the shape rather than to the run: a checkpoint
+/// writes it into its `model.toml`, so eval, play and match build the graph
+/// the file records instead of guessing one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelVariant {
+    /// No pair-score term, one pass through the layer stack.
+    Plain,
+    /// Plain attention plus a learned direction-by-distance term on the pair
+    /// score.
+    Bias,
+    /// The layer stack run twice with the same parameters.
+    Loop,
+}
+
+impl ModelVariant {
+    /// Every variant, so the names and the parser cannot drift.
+    pub const ALL: [Self; 3] = [Self::Plain, Self::Bias, Self::Loop];
+
+    /// The variant a `model.toml` that omits the key describes.
+    pub const fn plain() -> Self {
+        Self::Plain
+    }
+
+    /// The name `--model` spells, and the name `model.toml` stores.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Bias => "bias",
+            Self::Loop => "loop",
+        }
+    }
+
+    /// Reads the name `--model` spells.
+    pub fn named(name: &str) -> Result<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|variant| variant.name() == name)
+            .with_context(|| {
+                format!(
+                    "unknown model variant `{name}`: expected one of {:?}",
+                    Self::ALL.map(Self::name)
+                )
+            })
+    }
+
+    /// Passes through the layer stack; the recorded architecture makes one.
+    pub const fn passes(self) -> usize {
+        match self {
+            Self::Loop => 2,
+            Self::Plain | Self::Bias => 1,
+        }
+    }
+
+    /// Whether attention adds the direction-by-distance table.
+    pub const fn has_pair_bias(self) -> bool {
+        matches!(self, Self::Bias)
+    }
+}
+
+impl std::fmt::Display for ModelVariant {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.name())
+    }
+}
+
 /// The transformer's dimensions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +102,10 @@ pub struct ModelConfig {
     /// did. It belongs to the shape for the same reason `lookahead` does.
     #[serde(default = "one_ply")]
     pub plies: usize,
+    /// Attention architecture. Omitted means the recorded architecture, so a
+    /// `model.toml` written before the key behaves as it did.
+    #[serde(default = "ModelVariant::plain")]
+    pub variant: ModelVariant,
 }
 
 fn one_ply() -> usize {
@@ -53,10 +125,8 @@ impl ModelConfig {
                 self.n_heads
             );
         }
-        if let Some(candidates) = self.lookahead {
-            if candidates == 0 {
-                bail!("lookahead must score at least one candidate, not zero");
-            }
+        if let Some(0) = self.lookahead {
+            bail!("lookahead must score at least one candidate, not zero");
         }
         if !(1..=2).contains(&self.plies) {
             bail!("plies must be 1 or 2, not {}", self.plies);
@@ -84,5 +154,65 @@ impl ModelConfig {
         let text = toml::to_string(self).context("serializing model config")?;
         std::fs::write(path, text)
             .with_context(|| format!("writing model config `{}`", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shape() -> ModelConfig {
+        ModelConfig {
+            d_model: 16,
+            n_layers: 1,
+            n_heads: 2,
+            d_ff: 32,
+            lookahead: None,
+            plies: 1,
+            variant: ModelVariant::Plain,
+        }
+    }
+
+    #[test]
+    fn a_config_without_the_key_is_plain() {
+        let text = "d_model = 16\nn_layers = 1\nn_heads = 2\nd_ff = 32\n";
+        let config: ModelConfig = toml::from_str(text).unwrap();
+        assert_eq!(config.variant, ModelVariant::Plain);
+    }
+
+    #[test]
+    fn every_variant_round_trips_under_its_own_name() {
+        for variant in ModelVariant::ALL {
+            let mut config = shape();
+            config.variant = variant;
+            let text = toml::to_string(&config).unwrap();
+            assert!(
+                text.contains(&format!("variant = \"{}\"", variant.name())),
+                "{text}"
+            );
+            let back: ModelConfig = toml::from_str(&text).unwrap();
+            assert_eq!(back.variant, variant);
+            assert_eq!(ModelVariant::named(variant.name()).unwrap(), variant);
+        }
+    }
+
+    #[test]
+    fn names_are_exact_and_a_refusal_lists_the_variants() {
+        for wrong in ["", "Bias", "plain "] {
+            let error = ModelVariant::named(wrong).unwrap_err().to_string();
+            for variant in ModelVariant::ALL {
+                assert!(error.contains(variant.name()), "{error}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_loop_makes_a_second_pass() {
+        assert_eq!(ModelVariant::Loop.passes(), 2);
+        for variant in [ModelVariant::Plain, ModelVariant::Bias] {
+            assert_eq!(variant.passes(), 1);
+        }
+        assert!(ModelVariant::Bias.has_pair_bias());
+        assert!(!ModelVariant::Plain.has_pair_bias());
     }
 }

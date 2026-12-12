@@ -21,15 +21,15 @@ use candle_core::{DType, Device, Tensor};
 
 use crate::board::MoveIndex;
 use crate::board::Position;
-use shakmaty::Position as _;
 use crate::board::mv::index as move_index;
 use crate::board::position::legal_moves;
 use crate::encode::encode;
 use crate::encode::planes::{BOARD_SQUARES, ENCODED_SIZE, NUM_PLANES};
+use shakmaty::Position as _;
 
+use super::Output;
 use super::PolicyNet;
 use super::head::LegalLogits;
-use super::Output;
 
 /// Logits one unit of child value is worth, so a child value in `[-1, 1]` moves
 /// the parent's logit by at most this much.
@@ -70,15 +70,16 @@ impl PolicyNet {
             self.candidates(&policy, legal, positions, candidates)?;
         let count = picks.len();
         let device = planes.device();
-        let children = Tensor::from_vec(
-            child_planes,
-            (count, NUM_PLANES, BOARD_SQUARES),
-            device,
-        )
-        .context("child planes")?;
+        let children = Tensor::from_vec(child_planes, (count, NUM_PLANES, BOARD_SQUARES), device)
+            .context("child planes")?;
         let child_legal: Vec<Vec<MoveIndex>> = child_positions
             .iter()
-            .map(|child| legal_moves(child).iter().map(|mv| move_index(*mv)).collect())
+            .map(|child| {
+                legal_moves(child)
+                    .iter()
+                    .map(|mv| move_index(*mv))
+                    .collect()
+            })
             .collect();
         // A finished child has no policy to read and no reply to weigh: the game
         // is over, so at two plies its value is a fact of the rules, not a trunk
@@ -97,10 +98,14 @@ impl PolicyNet {
                 device,
             )?;
             let live_planes = children.index_select(&index, 0)?.contiguous()?;
-            let live_legal: Vec<Vec<MoveIndex>> =
-                live.iter().map(|child| child_legal[*child].clone()).collect();
-            let live_positions: Vec<Position> =
-                live.iter().map(|child| child_positions[*child].clone()).collect();
+            let live_legal: Vec<Vec<MoveIndex>> = live
+                .iter()
+                .map(|child| child_legal[*child].clone())
+                .collect();
+            let live_positions: Vec<Position> = live
+                .iter()
+                .map(|child| child_positions[*child].clone())
+                .collect();
             // The child is scored for the opponent, so its score is negated to
             // become this move's score for the side to move. One ply leaves the
             // child's own value there; two leave the best of its replies.
@@ -319,7 +324,7 @@ mod tests {
     use super::*;
     use crate::board::mv::index as move_index;
     use crate::board::position::{from_fen, legal_moves, startpos};
-    use crate::model::ModelConfig;
+    use crate::model::{ModelConfig, ModelVariant};
     use candle_core::Device;
 
     fn tiny() -> PolicyNet {
@@ -331,6 +336,7 @@ mod tests {
                 d_ff: 32,
                 lookahead: Some(2),
                 plies: 1,
+                variant: ModelVariant::Plain,
             },
             &Device::Cpu,
         )
@@ -346,7 +352,10 @@ mod tests {
         assert!(good > bad, "{good} should beat {bad}");
         // And the scale is the documented one, not a sign accident.
         assert!((good - LOOKAHEAD_SCALE * 0.5).abs() < 1e-6);
-        assert!((boosted(1.0, 0.0) - 1.0).abs() < 1e-6, "a level child changes nothing");
+        assert!(
+            (boosted(1.0, 0.0) - 1.0).abs() < 1e-6,
+            "a level child changes nothing"
+        );
     }
 
     #[test]
@@ -365,12 +374,14 @@ mod tests {
         )
         .unwrap();
 
-        let plain = net.forward_all(&planes, std::slice::from_ref(&legal)).unwrap();
+        let plain = net
+            .forward_all(&planes, std::slice::from_ref(&legal))
+            .unwrap();
         let looked = net
             .forward_with_lookahead(
                 &planes,
                 std::slice::from_ref(&legal),
-                &[position.clone()],
+                std::slice::from_ref(&position),
                 legal.len(),
             )
             .unwrap();
@@ -384,12 +395,20 @@ mod tests {
             children.extend_from_slice(&encode(&child));
             child_positions.push(child);
         }
-        let children =
-            Tensor::from_vec(children, (moves.len(), NUM_PLANES, BOARD_SQUARES), &Device::Cpu)
-                .unwrap();
+        let children = Tensor::from_vec(
+            children,
+            (moves.len(), NUM_PLANES, BOARD_SQUARES),
+            &Device::Cpu,
+        )
+        .unwrap();
         let child_legals: Vec<Vec<MoveIndex>> = child_positions
             .iter()
-            .map(|child| legal_moves(child).iter().map(|mv| move_index(*mv)).collect())
+            .map(|child| {
+                legal_moves(child)
+                    .iter()
+                    .map(|mv| move_index(*mv))
+                    .collect()
+            })
             .collect();
         let child_value = net
             .forward_all(&children, &child_legals)
@@ -436,7 +455,10 @@ mod tests {
     fn every_picked_child_is_the_position_after_its_move() {
         let net = tiny();
         let position = startpos();
-        let legal: Vec<MoveIndex> = legal_moves(&position).iter().map(|mv| move_index(*mv)).collect();
+        let legal: Vec<MoveIndex> = legal_moves(&position)
+            .iter()
+            .map(|mv| move_index(*mv))
+            .collect();
         let moves = legal_moves(&position);
         let planes = Tensor::from_vec(
             encode(&position),
@@ -444,10 +466,18 @@ mod tests {
             &Device::Cpu,
         )
         .unwrap();
-        let policy = net.head.forward_legal(&net.encode(&planes).unwrap(), &[legal.clone()]).unwrap();
+        let policy = net
+            .head
+            .forward_legal(&net.encode(&planes).unwrap(), std::slice::from_ref(&legal))
+            .unwrap();
 
         let (picks, children, child_positions) = net
-            .candidates(&policy, std::slice::from_ref(&legal), &[position.clone()], 3)
+            .candidates(
+                &policy,
+                std::slice::from_ref(&legal),
+                std::slice::from_ref(&position),
+                3,
+            )
             .unwrap();
 
         assert_eq!(picks.len(), 3, "three candidates were asked for");
@@ -468,7 +498,10 @@ mod tests {
     fn lookahead_moves_the_logits_and_keeps_the_offsets() {
         let net = tiny();
         let position = startpos();
-        let legal: Vec<MoveIndex> = legal_moves(&position).iter().map(|mv| move_index(*mv)).collect();
+        let legal: Vec<MoveIndex> = legal_moves(&position)
+            .iter()
+            .map(|mv| move_index(*mv))
+            .collect();
         let planes = Tensor::from_vec(
             encode(&position),
             (1, NUM_PLANES, BOARD_SQUARES),
@@ -476,7 +509,9 @@ mod tests {
         )
         .unwrap();
 
-        let plain = net.forward_all(&planes, std::slice::from_ref(&legal)).unwrap();
+        let plain = net
+            .forward_all(&planes, std::slice::from_ref(&legal))
+            .unwrap();
         let looked = net
             .forward_with_lookahead(&planes, std::slice::from_ref(&legal), &[position], 4)
             .unwrap();
@@ -519,6 +554,7 @@ mod tests {
                 d_ff: 32,
                 lookahead: Some(64),
                 plies: 2,
+                variant: ModelVariant::Plain,
             },
             &Device::Cpu,
         )
@@ -533,12 +569,14 @@ mod tests {
         )
         .unwrap();
 
-        let plain = net.forward_all(&planes, std::slice::from_ref(&legal)).unwrap();
+        let plain = net
+            .forward_all(&planes, std::slice::from_ref(&legal))
+            .unwrap();
         let looked = net
             .forward_with_lookahead(
                 &planes,
                 std::slice::from_ref(&legal),
-                &[position.clone()],
+                std::slice::from_ref(&position),
                 64,
             )
             .unwrap();
@@ -556,9 +594,10 @@ mod tests {
                 grandchildren.push(child.clone().play(*reply).unwrap());
             }
         }
-        let flat: Vec<f32> = grandchildren.iter().flat_map(|g| encode(g)).collect();
+        let flat: Vec<f32> = grandchildren.iter().flat_map(encode).collect();
         let count = grandchildren.len();
-        let flat = Tensor::from_vec(flat, (count, NUM_PLANES, BOARD_SQUARES), &Device::Cpu).unwrap();
+        let flat =
+            Tensor::from_vec(flat, (count, NUM_PLANES, BOARD_SQUARES), &Device::Cpu).unwrap();
         let replies: Vec<Vec<MoveIndex>> = grandchildren
             .iter()
             .map(|g| legal_moves(g).iter().map(|mv| move_index(*mv)).collect())
@@ -597,6 +636,7 @@ mod tests {
                 d_ff: 32,
                 lookahead: Some(64),
                 plies: 2,
+                variant: ModelVariant::Plain,
             },
             &Device::Cpu,
         )
@@ -615,14 +655,11 @@ mod tests {
         )
         .unwrap();
 
-        let plain = net.forward_all(&planes, std::slice::from_ref(&legal)).unwrap();
+        let plain = net
+            .forward_all(&planes, std::slice::from_ref(&legal))
+            .unwrap();
         let looked = net
-            .forward_with_lookahead(
-                &planes,
-                std::slice::from_ref(&legal),
-                &[position],
-                64,
-            )
+            .forward_with_lookahead(&planes, std::slice::from_ref(&legal), &[position], 64)
             .unwrap();
         let before = plain.policy.values.to_vec1::<f32>().unwrap();
         let after = looked.policy.values.to_vec1::<f32>().unwrap();
@@ -649,7 +686,7 @@ mod tests {
         let config: ModelConfig = toml::from_str(&text).unwrap();
         assert_eq!(config.lookahead, Some(8));
         config.validate().unwrap();
-        let zero = format!("{text}").replace("lookahead = 8", "lookahead = 0");
+        let zero = text.replace("lookahead = 8", "lookahead = 0");
         let config: ModelConfig = toml::from_str(&zero).unwrap();
         assert!(config.validate().is_err(), "zero candidates is refused");
     }

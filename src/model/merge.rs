@@ -111,6 +111,7 @@ fn length(tensor: &Tensor) -> Result<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ModelVariant;
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir =
@@ -128,6 +129,7 @@ mod tests {
             d_ff: 32,
             lookahead: None,
             plies: 1,
+            variant: ModelVariant::Plain,
         }
     }
 

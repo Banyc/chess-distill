@@ -246,7 +246,7 @@ mod tests {
     use crate::board::mv::legal_table;
     use crate::board::position::from_fen;
     use crate::data::shard::{ShardHeader, ShardRecord, ShardWriter};
-    use crate::model::ModelConfig;
+    use crate::model::{ModelConfig, ModelVariant};
     use crate::teacher::{Score, TeacherParams};
 
     fn temp_dir(name: &str) -> PathBuf {
@@ -297,6 +297,7 @@ mod tests {
                 d_ff: 32,
                 lookahead: None,
                 plies: 1,
+                variant: ModelVariant::Plain,
             },
             &Device::Cpu,
         )

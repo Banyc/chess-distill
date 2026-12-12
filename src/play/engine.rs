@@ -185,7 +185,7 @@ mod tests {
     use super::*;
     use crate::board::mv::index as move_index;
     use crate::board::position::to_fen;
-    use crate::model::ModelConfig;
+    use crate::model::{ModelConfig, ModelVariant};
 
     fn tiny_net() -> PolicyNet {
         PolicyNet::new(
@@ -196,6 +196,7 @@ mod tests {
                 d_ff: 32,
                 lookahead: None,
                 plies: 1,
+                variant: ModelVariant::Plain,
             },
             &Device::Cpu,
         )

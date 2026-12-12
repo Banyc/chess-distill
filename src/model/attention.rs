@@ -34,8 +34,10 @@ impl Attention {
         })
     }
 
-    /// Maps `[batch, 64, d_model]` to the same shape.
-    pub fn forward(&self, xs: &Tensor) -> Result<Tensor> {
+    /// Maps `[batch, 64, d_model]` to the same shape, adding `pair_bias` — a
+    /// `[1, 1, 64, 64]` direction-by-distance term — to every head's pair
+    /// score when one is given.
+    pub fn forward(&self, xs: &Tensor, pair_bias: Option<&Tensor>) -> Result<Tensor> {
         let (batch, tokens, d_model) = xs.dims3()?;
         if d_model != self.d_model {
             bail!("expected d_model {d_model} to be {}", self.d_model);
@@ -54,6 +56,10 @@ impl Attention {
         let scores = query
             .matmul(&key.transpose(2, 3)?.contiguous()?)?
             .affine(scale, 0.0)?;
+        let scores = match pair_bias {
+            Some(bias) => scores.broadcast_add(bias)?,
+            None => scores,
+        };
         let weights = softmax(&scores, D::Minus1)?;
         let context = weights
             .matmul(&value)?

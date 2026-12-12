@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use chess_distill::data::GenerateConfig;
-use chess_distill::model::ModelConfig;
+use chess_distill::model::{CONFIG_FILE, ModelConfig, ModelVariant};
 use chess_distill::teacher::TeacherParams;
 use chess_distill::train::{self, TrainConfig, metrics};
 use chess_distill::{play, plot};
@@ -105,6 +105,9 @@ struct TrainArgs {
     /// Checkpoint to continue from instead of a fresh initialisation.
     #[arg(long)]
     resume: Option<PathBuf>,
+    /// Architecture variant; the model config may not name a different one.
+    #[arg(long)]
+    model: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -134,6 +137,9 @@ struct EvalArgs {
     /// Also print the per-position decomposition of the overlap column.
     #[arg(long)]
     detail: bool,
+    /// Architecture variant; must agree with the checkpoint's recorded one.
+    #[arg(long)]
+    model: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -170,6 +176,9 @@ struct TrainGpuArgs {
     /// Checkpoint to continue from instead of a fresh initialisation.
     #[arg(long)]
     resume: Option<PathBuf>,
+    /// Architecture variant; the model config may not name a different one.
+    #[arg(long)]
+    model: Option<String>,
 }
 
 #[cfg(feature = "gpu")]
@@ -184,6 +193,9 @@ struct EvalGpuArgs {
     /// Samples per batch.
     #[arg(long, default_value_t = 64)]
     batch_size: usize,
+    /// Architecture variant; must agree with the checkpoint's recorded one.
+    #[arg(long)]
+    model: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -198,6 +210,9 @@ struct PlayArgs {
     /// one move from the policy's softmax.
     #[arg(long, default_value_t = 0.0)]
     temperature: f64,
+    /// Architecture variant; must agree with the checkpoint's recorded one.
+    #[arg(long)]
+    model: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -229,6 +244,9 @@ struct MatchArgs {
     /// `cpu`, `cuda` or `metal`.
     #[arg(long, default_value = "cpu")]
     device: String,
+    /// Architecture variant; must agree with the checkpoint's recorded one.
+    #[arg(long)]
+    model: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -358,6 +376,39 @@ fn read_scaling(path: &std::path::Path) -> Result<Vec<ScalingRow>> {
     Ok(rows)
 }
 
+/// The architecture a training run builds: the model config's, unless
+/// `--model` names one, and the two may not disagree.
+fn select_variant(recorded: ModelVariant, requested: Option<&str>) -> Result<ModelVariant> {
+    let Some(name) = requested else {
+        return Ok(recorded);
+    };
+    let named = ModelVariant::named(name)?;
+    if recorded != ModelVariant::Plain && recorded != named {
+        bail!(
+            "the model config records `{recorded}` but `--model {name}` asks for `{named}`; \
+             name the variant in one place"
+        );
+    }
+    Ok(named)
+}
+
+/// Refuses a `--model` that names an architecture the checkpoint was not
+/// built for.
+fn require_variant(checkpoint: &std::path::Path, requested: Option<&str>) -> Result<()> {
+    let Some(name) = requested else {
+        return Ok(());
+    };
+    let recorded = ModelConfig::load(&checkpoint.join(CONFIG_FILE))?.variant;
+    let named = ModelVariant::named(name)?;
+    if named != recorded {
+        bail!(
+            "`--model {name}` names `{named}`, but checkpoint `{}` records `{recorded}`",
+            checkpoint.display()
+        );
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Generate(args) => chess_distill::data::generate(&GenerateConfig {
@@ -378,7 +429,8 @@ fn main() -> Result<()> {
             records_per_shard: args.records_per_shard,
         }),
         Command::Train(args) => {
-            let model_config = ModelConfig::load(&args.model_config)?;
+            let mut model_config = ModelConfig::load(&args.model_config)?;
+            model_config.variant = select_variant(model_config.variant, args.model.as_deref())?;
             let train_config = TrainConfig::load(&args.train_config)?;
             train::train(
                 &args.data,
@@ -394,6 +446,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Eval(args) => {
+            require_variant(&args.checkpoint, args.model.as_deref())?;
             let summary =
                 train::evaluate(&args.data, &args.checkpoint, args.batch_size, &args.device)?;
             println!("{}", summary.line());
@@ -421,7 +474,8 @@ fn main() -> Result<()> {
         }
         #[cfg(feature = "gpu")]
         Command::TrainGpu(args) => {
-            let model_config = ModelConfig::load(&args.model_config)?;
+            let mut model_config = ModelConfig::load(&args.model_config)?;
+            model_config.variant = select_variant(model_config.variant, args.model.as_deref())?;
             let train_config = TrainConfig::load(&args.train_config)?;
             chess_distill::gpu::train::train(
                 &args.data,
@@ -433,6 +487,7 @@ fn main() -> Result<()> {
         }
         #[cfg(feature = "gpu")]
         Command::EvalGpu(args) => {
+            require_variant(&args.checkpoint, args.model.as_deref())?;
             let device = burn::tensor::Device::vulkan(burn::tensor::DeviceKind::IntegratedGpu(0));
             eprintln!("device: {device:?}");
             let net = chess_distill::gpu::Net::load(&args.checkpoint, &device)?;
@@ -440,8 +495,12 @@ fn main() -> Result<()> {
             println!("{}", summary.line());
             Ok(())
         }
-        Command::Play(args) => play::run_uci(&args.checkpoint, &args.device, args.temperature),
+        Command::Play(args) => {
+            require_variant(&args.checkpoint, args.model.as_deref())?;
+            play::run_uci(&args.checkpoint, &args.device, args.temperature)
+        }
         Command::Match(args) => {
+            require_variant(&args.checkpoint, args.model.as_deref())?;
             let device = chess_distill::parse_device(&args.device)?;
             let net = chess_distill::model::PolicyNet::load(&args.checkpoint, &device)?;
             let mut engine = chess_distill::play::arena::Engine::spawn(

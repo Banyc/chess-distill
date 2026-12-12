@@ -41,6 +41,7 @@ impl ValueHead {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ModelVariant;
 
     #[test]
     fn the_value_head_emits_one_bounded_number_per_position() {
@@ -52,6 +53,7 @@ mod tests {
             d_ff: 32,
             lookahead: None,
             plies: 1,
+            variant: ModelVariant::Plain,
         };
         let head = ValueHead::new(&config, &device).unwrap();
         let xs = Tensor::randn(0f32, 1.0, (3, 64, config.d_model), &device).unwrap();
