@@ -7,6 +7,7 @@
 //! material — for 34. Nothing is learned here; the first layer of the model is a
 //! linear projection of the plane values at each square.
 
+pub mod groups;
 pub mod planes;
 
 pub use planes::{ALL_PLANES, Encoding, PLACEMENT_PLANES, encode, encode_into};

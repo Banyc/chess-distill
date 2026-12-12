@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::encode::planes::{ALL_PLANES, Encoding};
+use crate::encode::planes::{Encoding, MAX_PLANES};
 
 /// Which attention architecture the weights were built for.
 ///
@@ -150,9 +150,9 @@ impl ModelConfig {
             if mask == 0 {
                 bail!("planes masks every plane out; omit the key to keep all of them");
             }
-            let known = (1u64 << ALL_PLANES) - 1;
+            let known = (1u64 << MAX_PLANES) - 1;
             if mask & !known != 0 {
-                bail!("planes has bits above plane {}: {mask:#x}", ALL_PLANES - 1);
+                bail!("planes has bits above plane {}: {mask:#x}", MAX_PLANES - 1);
             }
         }
         Ok(())
@@ -280,7 +280,7 @@ mod tests {
         let zero: ModelConfig = toml::from_str(&format!("{BASE}planes = 0\n")).unwrap();
         assert!(zero.validate().is_err(), "masking every plane is refused");
 
-        let above = format!("{BASE}planes = {}\n", 1u64 << ALL_PLANES);
+        let above = format!("{BASE}planes = {}\n", 1u64 << MAX_PLANES);
         let config: ModelConfig = toml::from_str(&above).unwrap();
         assert!(
             config.validate().is_err(),

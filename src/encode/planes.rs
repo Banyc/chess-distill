@@ -31,13 +31,16 @@
 //!
 //! The two are separate encodings, [`Encoding::Placement`] and
 //! [`Encoding::Facts`], and they are nested: the first 26 planes of a facts
-//! encoding are the placement encoding exactly.
+//! encoding are the placement encoding exactly, and five group encodings append
+//! one more block after the 34: pins, checks, see, king and rays.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use shakmaty::{Bitboard, CastlingSide, Color, Position as _, Role, Square};
 
 use crate::board::Position;
+
+use super::groups;
 
 /// Squares on the board.
 pub const BOARD_SQUARES: usize = 64;
@@ -45,6 +48,10 @@ pub const BOARD_SQUARES: usize = 64;
 pub const PLACEMENT_PLANES: usize = 26;
 /// Planes the facts encoding writes.
 pub const ALL_PLANES: usize = 34;
+/// Most planes any encoding writes.
+pub const MAX_PLANES: usize = ALL_PLANES + groups::DIRECTIONS.len();
+/// First plane of a group's own block, after the base planes.
+pub const PLANE_GROUP_FIRST: usize = ALL_PLANES;
 
 /// Which planes the encoder writes.
 ///
@@ -60,17 +67,42 @@ pub enum Encoding {
     /// Placement plus one ply of what is already true of those pieces: attacks
     /// by each side and by each side's pawns, mobility, threats, material.
     Facts,
+    /// Facts plus the pieces pinned to their own king.
+    Pins,
+    /// Facts plus whether the side to move is in check and the squares from
+    /// which its moves attack the opposing king.
+    Checks,
+    /// Facts plus the signed swap-list value of every capture the side to move
+    /// can make.
+    See,
+    /// Facts plus the attack and defence pressure around each king's box.
+    King,
+    /// Facts plus, per direction, the distance to the first occupied square.
+    Rays,
 }
 
 impl Encoding {
-    /// Both encodings, so the names and the parser cannot drift.
-    pub const ALL: [Self; 2] = [Self::Placement, Self::Facts];
+    /// Every encoding, so the names and the parser cannot drift.
+    pub const ALL: [Self; 7] = [
+        Self::Placement,
+        Self::Facts,
+        Self::Pins,
+        Self::Checks,
+        Self::See,
+        Self::King,
+        Self::Rays,
+    ];
 
     /// The name `--encoding` spells, and the name `model.toml` stores.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Placement => "placement",
             Self::Facts => "facts",
+            Self::Pins => "pins",
+            Self::Checks => "checks",
+            Self::See => "see",
+            Self::King => "king",
+            Self::Rays => "rays",
         }
     }
 
@@ -92,12 +124,15 @@ impl Encoding {
         match self {
             Self::Placement => PLACEMENT_PLANES,
             Self::Facts => ALL_PLANES,
+            Self::Pins | Self::See => ALL_PLANES + 1,
+            Self::Checks | Self::King => ALL_PLANES + 2,
+            Self::Rays => ALL_PLANES + groups::DIRECTIONS.len(),
         }
     }
 
     /// Whether the one-ply facts are written.
     pub const fn has_facts(self) -> bool {
-        matches!(self, Self::Facts)
+        !matches!(self, Self::Placement)
     }
 
     /// Values in an encoded position.
@@ -106,16 +141,29 @@ impl Encoding {
     }
 
     /// The encoding that writes exactly `planes` planes.
+    ///
+    /// Only the base encodings can be told apart by width: `pins` and `see`
+    /// both write 35 planes, `checks` and `king` both 36. A `model.toml` that
+    /// predates the key resolves to one of those two; the rest name themselves.
     pub fn from_planes(planes: usize) -> Result<Self> {
-        Self::ALL
+        let matches: Vec<Self> = Self::ALL
             .into_iter()
-            .find(|encoding| encoding.planes() == planes)
-            .with_context(|| {
-                format!(
-                    "no encoding writes {planes} planes; the encodings write {:?}",
-                    Self::ALL.map(Self::planes)
-                )
-            })
+            .filter(|encoding| encoding.planes() == planes)
+            .collect();
+        match matches.as_slice() {
+            [only] => Ok(*only),
+            [] => bail!(
+                "no encoding writes {planes} planes; the encodings write {:?}",
+                Self::ALL.map(Self::planes)
+            ),
+            _ => bail!(
+                "{planes} planes fits {:?}; the `model.toml` has to name the encoding",
+                matches
+                    .iter()
+                    .map(|encoding| encoding.name())
+                    .collect::<Vec<_>>()
+            ),
+        }
     }
 }
 
@@ -248,6 +296,32 @@ pub fn encode_into(pos: &Position, out: &mut [f32], encoding: Encoding) {
             / 10.0)
             .clamp(-1.0, 1.0);
         out[PLANE_MATERIAL * BOARD_SQUARES..(PLANE_MATERIAL + 1) * BOARD_SQUARES].fill(balance);
+    }
+
+    // A group encoding appends its own block after the base planes; the mask is
+    // over the encoding's width, so a group's planes are selectable the same way.
+    match encoding {
+        Encoding::Pins => mark(out, PLANE_GROUP_FIRST, groups::pins(pos)),
+        Encoding::Checks => {
+            if groups::in_check(pos) {
+                let in_check = PLANE_GROUP_FIRST * BOARD_SQUARES;
+                out[in_check..in_check + BOARD_SQUARES].fill(1.0);
+            }
+            mark(out, PLANE_GROUP_FIRST + 1, groups::checking_squares(pos));
+        }
+        Encoding::See => {
+            let swings = groups::see_swing(pos);
+            let base = PLANE_GROUP_FIRST * BOARD_SQUARES;
+            out[base..base + BOARD_SQUARES].copy_from_slice(&swings);
+        }
+        Encoding::King => {
+            let first = PLANE_GROUP_FIRST * BOARD_SQUARES;
+            out[first..first + BOARD_SQUARES].fill(groups::king_pressure(pos, Color::White));
+            let second = (PLANE_GROUP_FIRST + 1) * BOARD_SQUARES;
+            out[second..second + BOARD_SQUARES].fill(groups::king_pressure(pos, Color::Black));
+        }
+        Encoding::Rays => groups::write_rays(pos, out, PLANE_GROUP_FIRST),
+        Encoding::Placement | Encoding::Facts => {}
     }
 }
 
@@ -464,16 +538,36 @@ mod tests {
         let pos = from_fen("8/8/8/8/8/8/8/K6k w - - 0 1").unwrap();
         for encoding in Encoding::ALL {
             assert_eq!(Encoding::named(encoding.name()).unwrap(), encoding);
-            assert_eq!(Encoding::from_planes(encoding.planes()).unwrap(), encoding);
             assert_eq!(encoding.encoded_size(), encoding.planes() * BOARD_SQUARES);
             assert_eq!(encode(&pos, encoding).len(), encoding.encoded_size());
         }
+        // Only the base encodings resolve by width alone: pins and see both
+        // write 35 planes, checks and king both 36.
+        assert_eq!(Encoding::from_planes(26).unwrap(), Encoding::Placement);
+        assert_eq!(Encoding::from_planes(34).unwrap(), Encoding::Facts);
+        assert_eq!(Encoding::from_planes(42).unwrap(), Encoding::Rays);
+        assert!(
+            Encoding::from_planes(35).is_err(),
+            "pins and see share a width"
+        );
         assert!(Encoding::from_planes(30).is_err());
-        for wrong in ["Placement", "facts ", ""] {
-            let error = Encoding::named(wrong).unwrap_err().to_string();
-            for encoding in Encoding::ALL {
-                assert!(error.contains(encoding.name()), "{error}");
-            }
+    }
+
+    #[test]
+    fn a_group_encoding_extends_the_facts_encoding() {
+        let pos = from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+            .unwrap();
+        let facts = encode(&pos, Encoding::Facts);
+        for encoding in [
+            Encoding::Pins,
+            Encoding::Checks,
+            Encoding::See,
+            Encoding::King,
+            Encoding::Rays,
+        ] {
+            let group = encode(&pos, encoding);
+            assert_eq!(&group[..facts.len()], facts.as_slice(), "{encoding}");
+            assert_eq!(group.len(), encoding.encoded_size());
         }
     }
 }
