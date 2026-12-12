@@ -35,3 +35,20 @@ One seed per arm, screened at 0.67 epochs. The two winners differ in kind —
 captures — and at this budget they cannot be ordered confidently (2.77× against
 1.09× is one noisy seed apart). The full recipe takes `checks`, with `see` as the
 fallback if it does not survive 2.88M samples.
+
+## Where `checks` gains
+
+The bucket table (`eval --buckets 4`) says the gain is not uniform: comparing
+`72k-single-48k-checks` with the control at the same budget, kl falls in the
+three sharper quartiles and barely moves in the flattest.
+
+| teacher H | control kl | checks kl | Δ |
+|---|---|---|---|
+| 0.1705 | 1.4175 | 1.3088 | −0.1087 |
+| 0.8224 | 1.3865 | 1.3165 | −0.0700 |
+| 1.1831 | 1.4524 | 1.4122 | −0.0402 |
+| 1.3476 | 1.5976 | 1.6000 | +0.0024 |
+
+That is the shape the group was chosen for: the enemy king's attack zone is a
+fact about decided positions, and it pays where the teacher is decided. It does
+nothing for the ambiguous tail, where the remaining error is not about checks.

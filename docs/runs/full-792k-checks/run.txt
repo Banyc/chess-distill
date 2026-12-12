@@ -1,0 +1,19 @@
+command:    six ladder cycles, chained, all from
+            chess-distill train-gpu --data ../chess-distill/data/corpus-792k \
+              --model-config configs/model/checks.toml \
+              --train-config docs/runs/792k-ladder-2496k/cycle<i>.toml \
+              --out checkpoints/full-792k-checks/c<i> --model plain \
+              [--resume checkpoints/full-792k-checks/c<i-1>/final]
+            i from 1 to 6; the first cycle has no --resume. Then the slow tail:
+            chess-distill train-gpu --data ../chess-distill/data/corpus-792k \
+              --model-config configs/model/checks.toml \
+              --train-config docs/runs/792k-slow-2880k/train.toml \
+              --out checkpoints/full-792k-checks/slow --model plain \
+              --resume checkpoints/full-792k-checks/c6/final
+eval:       chess-distill eval --data ../chess-distill/data/holdout-d10-2k \
+              --checkpoint checkpoints/full-792k-checks/slow/final --device cpu
+data:       this workspace has no data/ or checkpoints/ of its own, both being ignored, so the shards
+            were read from the default checkout and the checkpoints written here, then moved there.
+device:     burn's Vulkan backend on the integrated GPU; the train configs' device field names it.
+samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
+note:       the winning screen arm at the full recipe: the facts encoding plus the enemy king's attack zone and the in-check bit (36 planes). The baseline is 792k-slow-2880k's kl 1.1672, the gate 0.0389.
