@@ -24,6 +24,8 @@ The minimum is the model's own scale. The model is already the best single
 temperature it can be, on the one number the training objective minimises. Top-1
 is constant across the sweep, as a monotone rescaling must be.
 
+![holdout KL against tau](figures/fig-temperature.svg)
+
 ## The teacher's width
 
 `--buckets 4` splits the holdout into quartiles of teacher entropy, sharp first.
@@ -55,6 +57,8 @@ three; flattening buys 0.0242 in the flattest and costs everywhere else. A singl
 temperature has nothing to win — which is why the global sweep bottoms out at
 1.0 — but the *shape* of the disagreement is informative: the model is
 under-committed where the position is decided and over-committed where it is not.
+
+![holdout KL against teacher entropy at tau 0.7, 1.0 and 1.5](figures/fig-buckets.svg)
 
 ## What this leaves
 

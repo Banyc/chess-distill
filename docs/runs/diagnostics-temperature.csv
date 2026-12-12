@@ -1,0 +1,10 @@
+# series,x,y
+# The logit-scale sweep on 792k-slow-2880k/final, holdout-d10-2k.
+# x is tau, the divisor applied to every logit before the loss; y is holdout KL.
+holdout kl,0.5,1.6526
+holdout kl,0.7,1.2889
+holdout kl,0.85,1.1928
+holdout kl,1.0,1.1672
+holdout kl,1.2,1.1888
+holdout kl,1.5,1.2708
+holdout kl,2.0,1.4304

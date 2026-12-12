@@ -22,6 +22,8 @@ budget — so a difference is the eight planes and the unseeded initialisation.
   the 792k checkpoint: the scoring teacher's depth is not what the number is
   about.
 
+![26 planes against 34 at 48,000 samples](figures/fig-claim-facts.svg)
+
 ## What this does not settle
 
 One seed per arm, and the initialisation is unseeded (`Var::randn`, no seed API

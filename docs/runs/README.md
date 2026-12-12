@@ -1,7 +1,8 @@
 # Runs
 
-Which of steps, data volume or capacity buys held-out KL? Three runs at a fixed
-sample budget, one holdout, one lever per run.
+Which levers buy held-out KL? One holdout, one change per run: steps, data
+volume, capacity, the position encoding, the one-ply facts, schedule shape,
+lookahead and attention.
 
 ## Design
 
@@ -14,9 +15,13 @@ sample budget, one holdout, one lever per run.
   the positions: seed 1 with the same 100-ply games replays the 12,000-position
   corpus, and a seed-3 walk still shares 111 of the 72,000 records with it, all
   short-opening transpositions.
-- **Budget**: every run sees 192,000 samples, so a difference is a lever
-  difference. The baseline is the 1,200-step run the repo already had.
+- **Budget**: the first three runs each saw 192,000 samples, so a difference
+  there is a lever difference; later sections state their own budgets. The
+  baseline is the 1,200-step run the repo already had.
 - **Schedule**: lr 3e-4, cosine to 3e-5, warmup at 8% of the run's steps.
+
+Every figure is drawn from a tracked table beside it. In the claim figures a
+hollow circle is the reference and a filled circle the measurement.
 
 ## Holdout
 
@@ -117,6 +122,8 @@ Two separate findings.
   older checkpoints erodes the gain (1.6693, 1.6849). This is the only
   interpolation that pays, and it costs one merge.
 
+![the last-two average against its parent](figures/fig-claim-merge.svg)
+
 ## Position encoding
 
 The square's identity is a fixed 2-D sinusoid table now, not a learned
@@ -134,6 +141,8 @@ The fixed encoding buys 0.046 nats of KL and 0.0065 of overlap, and removes
 8,192 parameters (820,997 → 812,805). Its wall clock was 16m51s against 25m23s
 for the learned GPU run; with one seed on a shared machine that difference is
 not attributable to the encoding, and no speed claim is made from it.
+
+![the fixed sinusoid against the learned position table](figures/fig-claim-encoding.svg)
 
 ## Steps
 
@@ -181,11 +190,15 @@ the sinusoid encoding on both sides:
 not pay; the run landed 0.0278 nats higher, 1.05× the 0.0265 seed spread, which
 is no gain and possibly a cost.
 
+![72k against 312k positions at the same 192,000 samples](figures/fig-claim-fixed-budget.svg)
+
 The sample count is what the larger corpus is short of, not the epoch count. On
 the fixed 72k corpus more samples kept improving the holdout — 192,000 samples
 (2.7 epochs) 1.6281, 384,000 (5.3) 1.5997, 768,000 (10.7) 1.5963 — while the
 312k corpus at 192,000 samples (0.6 epochs) regressed to 1.6559. The 4.3×
 diversity was bought with a third of the exposure.
+
+![the 72k corpus against training samples](figures/fig-steps-72k.svg)
 
 So the corpus pays only if the samples grow with it. Design B as the goal framed
 it: 28,000 steps at batch 32 on the 312k corpus, 896,000 samples, 2.9 epochs,
@@ -245,6 +258,8 @@ longer paying", not "worse". The train side names the
 mechanism: the last-200 `kl` column fell again, 1.2634 → 1.1504, while the
 holdout rose, so the gap widened 0.304 → 0.440 — the model is now memorising
 the corpus rather than learning the teacher.
+
+![the fourth dose against the third](figures/fig-claim-repetition.svg)
 
 **Distinct positions beat repetition at equal samples.** At the same 768,000
 samples the 312k run reaches 1.5468, 0.0495 below the 72k run's 1.5963 (1.87×
@@ -306,6 +321,8 @@ distinguishable from a second seed either, so "exhausted" should be read as
 samples is 0.0495, 1.87× the spread, so that verdict stands. The slow cycle's
 0.0404 is 1.52×: it pays, narrowly.
 
+![the seed pairs against their first run](figures/fig-claim-seeds.svg)
+
 **Capacity does not pay.** `d_model` 256 gives 2,180,613 parameters, 2.68× the
 812,805, on the same corpus, cycles, batch and schedule, and lands 0.0521
 *above* its 128-wide twin — 1.97× the seed spread. Its detail reading is the flattest measured — `H(p)`
@@ -342,6 +359,8 @@ for the last comparison to **0.0389**.
 | 792k, 78,000 steps, seed 2 | 792,000 | 812,805 | 2,496,000 | 3.15 | 1.2664 | 0.2315 | 0.4315 | 0.1984 |
 | 792k, 78,000 steps, `d_model` 256 | 792,000 | 2,180,613 | 2,496,000 | 3.15 | 1.5113 | 0.1973 | 0.3940 | 0.2296 |
 
+![the 792k ladder's loss](figures/fig-loss-792k-ladder.svg)
+
 **The 552k line was early-stopped.** One more slow cycle took it from 1.4973 to
 1.4528, 0.0445 = 1.68× the spread, with the train `kl` column falling 1.3853 →
 1.2981 as well. The gate therefore carried 3.16 epochs into the corpus phase
@@ -361,15 +380,23 @@ stated rather than hidden: the 552k 3.16-epoch line is a single slow continuatio
 spread, and flatter still (`H(p)` 2.3740 against 2.1112). Parameters have now
 lost at 192,000, 768,000 and 2,496,000 samples.
 
+![2.78× and 2.68× parameters at three sample budgets](figures/fig-claim-capacity.svg)
+
 **The best line survives a second seed, with a wider spread.** A fresh 792k
 ladder lands on 1.2664 against 1.2275, so this configuration's spread is
 **0.0389** — 1.5× the 312k figure. The corpus gain is still 5.8× that spread,
 which is what makes it a result rather than a coin flip.
 
+![holdout KL against training samples, one colour per corpus](figures/fig-scaling.svg)
+
+![the same lines against epochs](figures/fig-scaling-epochs.svg)
+
 Clocks, all alone on the Radeon: 0.220 s/step (552k slow), 0.249 (792k), 0.294
 (`d_model` 256), 0.249 (second seed). The 792k ladder's last 35,500 steps ran as
 two cycles of 18,000 and 17,500 because a single 35,500-step cycle exceeded the
 shell's four-hour window twice on this host; `run.txt` records the split.
+
+![four ladder runs on one axes](figures/fig-loss-ladder.svg)
 
 ## The four gates
 
@@ -389,6 +416,8 @@ that gain was the fresh cycle, not the extra 240,000 positions. Positions still
 pay at 1.56× the spread, so the previous section's verdict stands in direction
 and shrinks in size.
 
+![552k through the 792k ladder against 792k](figures/fig-claim-confound.svg)
+
 **The winner had not converged.** A single slow cycle on the 792k model — the
 same test that paid 1.68× at 552k — pays 1.55× here too, so 3.15 epochs was not
 its saturation and the best line is now **1.1672** at 3.64 epochs.
@@ -399,10 +428,14 @@ its saturation and the best line is now **1.1672** at 3.64 epochs.
 apart — a quarter of a seed. Whatever limits this model, it is not the teacher's
 search depth at this budget.
 
+![depth 10 against depth 8 at a fixed budget](figures/fig-claim-depth.svg)
+
 **The corpus has passed its knee.** 1,192,000 positions at the same 3.64 epochs
 and 1.51× the samples (4,338,880 against B's 2,880,000) land 0.0272 *above* the
 792k line — inside the spread, but on the wrong side. Corpus growth bought
 nothing between 792,000 and 1,192,000 positions.
+
+![1,192,000 positions against 792,000](figures/fig-claim-knee.svg)
 
 Clocks: 0.274 s/step (phase A), 0.229 (B), 0.183 and 0.182 (the two depth arms),
 0.234 (D). Phase D's last two cycles were re-cut into four shorter ones after
@@ -427,6 +460,8 @@ material balance — one ply of facts, read off the position once. 0.2228 nats,
 5.7× the spread, and the value head moves most, which is what material and attack
 maps should do. Nothing here searches: the planes are in the input.
 
+![26 planes against 34 at 48,000 samples](figures/fig-claim-facts.svg)
+
 ### The lookahead: which candidates, and how deep
 
 | arm | candidates × plies | KL | overlap | top-1 |
@@ -450,6 +485,8 @@ worse than the arm that never had one (1.4716). The weights did not absorb the
 lookahead; they learned to rely on it. The arm is a better searcher, not a better
 net, and a single-pass engine cannot ship it as it stands.
 
+![breadth against depth, and the search removed](figures/fig-claim-lookahead.svg)
+
 ### The recipe: batch and decay
 
 | run | batch / decay / cycles | samples | KL |
@@ -461,45 +498,68 @@ Same corpus and same samples, +0.1992 — 5.1× the spread. Batch size and weigh
 decay are not the lever; what separates the two runs is the cycle structure, which
 is exactly the best line's advantage.
 
-### What this leaves
+![batch 128 and no weight decay against the best line](figures/fig-claim-recipe.svg)
 
-The lever that pays is the encoding, and it is free at inference; the lookahead
-pays only if the search runs, and it then costs about nine steps' encoder work per
-move. So the next run against the best line is the encoding alone: `792k`
-positions, 34 planes, no lookahead, ladder and slow tail.
+### After the ladder
 
-## Figures
+The lever that still pays is the encoding, and it is free at inference; the
+lookahead pays only if the search runs, and it then costs about nine steps'
+encoder work per move. The 48,000-sample screens put the later questions on
+record against the measured **0.0195** spread (`gates.md`):
 
-Every conclusion above is a delta on the same 2,000 positions, so every figure is
-drawn from the same two tables: `ladder.csv` (one row per measured holdout line)
-and `claims.csv` (one row per claim, with the value it is measured against).
-`figures/fig-claim-*.svg` draw a hollow circle at the reference and a filled one
-at the measurement; the shared axis makes the sizes comparable across claims.
+- **Attention does not separate.** The pair-bias arm is +0.0109 nats and the
+  tied loop +0.0252 against the plain control, 0.28× and 0.65× the spread.
 
-| conclusion | figure | what it shows |
-|---|---|---|
-| steps pay, then stop | `figures/fig-steps-72k.svg` | 72k corpus: 1.6281 → 1.5997 → 1.5963 over 192k → 384k → 768k samples, plus the six 48,000-sample arms from 1.2619 to 1.6765 |
-| a larger corpus at a fixed budget does not pay | `figures/fig-claim-fixed-budget.svg` | 72k 1.6281 against 312k 1.6559 at 192k samples |
-| sinusoids beat a learned position table | `figures/fig-claim-encoding.svg` | 1.6739 → 1.6281, with 8,192 fewer parameters |
-| the last-two average pays | `figures/fig-claim-merge.svg` | 1.5690 → 1.5571 at 768k samples |
-| capacity does not pay | `figures/fig-claim-capacity.svg` | 2.78× and 2.68× parameters at 192k, 768k and 2,496k samples |
-| repetition exhausts | `figures/fig-claim-repetition.svg` | 1.5675 → 1.5899 on the fourth dose |
-| the seed spread | `figures/fig-claim-seeds.svg` | 1.5468/1.5733 and 1.2275/1.2664 |
-| teacher depth is not the currency | `figures/fig-claim-depth.svg` | depth 10 1.5377 against depth 8 1.5468 at 874k samples |
-| positions, not schedule | `figures/fig-claim-confound.svg` | 552k 1.2882 against 792k 1.2275 at 2,496,000 samples |
-| the corpus knee | `figures/fig-claim-knee.svg` | 1,192,000 positions 1.1944 against 792k 1.1672 at 3.64 epochs |
-| eight one-ply planes pay | `figures/fig-claim-facts.svg` | 1.6765 → 1.4537 at 48,000 samples |
-| breadth pays, a second ply does not | `figures/fig-claim-lookahead.svg` | 1.4716 → 1.2619 with every legal move; 1.5976 with the search removed |
-| the recipe costs | `figures/fig-claim-recipe.svg` | 1.1672 → 1.3664 at 2,880,000 samples |
-| the corpus effect across the ladder | `figures/fig-scaling.svg` | 23 measured lines, one colour per corpus, KL against samples |
-| epochs saturate per corpus | `figures/fig-scaling-epochs.svg` | the same lines against epochs: 72k turns up at 21.3, 552k and 792k still fall |
-| a run's own shape | `figures/fig-loss-*.svg` | per-step loss under its running mean, KL dashed |
+  ![pair bias and tied loop against the plain control](figures/fig-claim-attention.svg)
 
-![capacity at three sample budgets](figures/fig-claim-capacity.svg)
+- **Cycle shape does not pay.** Six shorter cycles land +0.0076 and three
+  +0.0302 above the one-cycle arm, 0.20× and 0.78×.
 
-![holdout KL against training samples, one colour per corpus](figures/fig-scaling.svg)
+  ![six and three shorter cycles](figures/fig-claim-cycles.svg)
 
-![holdout KL against epochs](figures/fig-scaling-epochs.svg)
+- **Symmetry augmentation does not pay.** Mirrored batches land +0.0155,
+  0.40×, with no overfitting at 0.67 epochs to relieve.
+
+  ![mirrored batches at 48,000 samples](figures/fig-claim-symmetry.svg)
+
+- **Detached search distillation does not pay.** The self-distilled target
+  lands +0.0115, 0.30×: the plain path costs nothing, and the gain is unmeasured.
+
+  ![the self-distilled target](figures/fig-claim-distillation.svg)
+
+- **Material alone does nothing; the attack maps carry the encoding.** The
+  material-only arm is 1.6725, inside the 26-plane parent's spread; the
+  attack/threat/mobility maps reach 1.4651 and match all 34 planes within 0.0114.
+
+  ![material only against the attack maps](figures/fig-claim-split.svg)
+
+- **`checks` and `see` are the one-ply groups that pay.** Both clear the gate
+  against the plain control; `king`, `rays` and `pins` do not.
+
+  ![the five one-ply plane groups](figures/fig-claim-groups.svg)
+
+- **The residual is not a global temperature.** The sweep bottoms out at the
+  model's own scale; every tau in 0.5–2.0 is worse.
+
+  ![holdout KL against tau](figures/fig-temperature.svg)
+
+- **The quartiles want opposite temperatures.** Sharpening wins the sharp
+  quartile and flattening wins the flat one, and each costs the other three.
+
+  ![holdout KL against teacher entropy at tau 0.7, 1.0 and 1.5](figures/fig-buckets.svg)
+
+- **`checks` gains where the teacher is decided.** Its gain is −0.1087 in the
+  sharpest quartile and +0.0024 in the flattest.
+
+  ![control and checks against teacher entropy](figures/fig-checks-buckets.svg)
+
+The full-recipe runs at 792,000 positions are in flight and are not in this
+record. Details: `plane-groups.md`, `attention-arms.md`, `diagnostics.md`,
+`gates.md`.
+
+The gate is not a strength measure: the best line scored 0.120 against Stockfish
+skill 0 over 200 games (`strength/`), so none of these numbers is a claim about
+playing strength.
 
 ## Files
 
@@ -515,8 +575,9 @@ scheme for both trees — `corpus-<positions>` and
 under `docs/runs/` and `checkpoints/` — together with the table that maps the
 pre-rename directories onto it.
 
-Everything a reader may want to look at rather than read is in `figures/`; the
-section above gives the figure that carries each conclusion.
+Everything a reader may want to look at rather than read is in `figures/`; each
+figure sits next to the statement it proves, and the section below regenerates
+them from the tracked tables.
 
 ## Reproduce
 
@@ -571,21 +632,33 @@ chess-distill plot --scaling docs/runs/ladder.csv --corpus 72000 \
 
 # one claim figure per row group of claims.csv
 for claim in capacity depth encoding merge fixed-budget confound repetition \
-    seeds knee facts lookahead recipe attention; do
+    seeds knee facts split lookahead cycles symmetry distillation recipe \
+    attention groups; do
     chess-distill plot --compare docs/runs/claims.csv --figure "$claim" \
         --out "docs/runs/figures/fig-claim-$claim.svg"
 done
+
+# the two readings whose x is not a sample count
+chess-distill plot --curve docs/runs/diagnostics-temperature.csv \
+    --xlabel tau --ylabel 'holdout kl' \
+    --title 'the logit scale bottoms out at 1.0' \
+    --out docs/runs/figures/fig-temperature.svg
+chess-distill plot --curve docs/runs/diagnostics-buckets.csv \
+    --xlabel 'teacher entropy' --ylabel 'holdout kl' \
+    --title 'where the residual sits, by teacher entropy' \
+    --out docs/runs/figures/fig-buckets.svg
+chess-distill plot --curve docs/runs/checks-buckets.csv \
+    --xlabel 'teacher entropy' --ylabel 'holdout kl' \
+    --title 'checks gains where the teacher is decided' \
+    --out docs/runs/figures/fig-checks-buckets.svg
 ```
 
 ## What this does not settle
 
-- One seed per run; the 0.0027-nat capacity gap sits far inside the 0.0265 seed
-  spread measured later.
+- One seed per 48,000-sample arm; the 0.0195 spread is four plain draws, so it is
+  a lower bound, not a variance estimate.
 - The 72,000-position corpus mixes two teacher depths: 12,000 targets at depth 10
   and 60,000 at depth 8, so "data" here also weakens the teacher for 83% of the
   records.
-- Capacity was widened at one fixed sample budget; a wider model trained on more
-  samples is untested, and it is the only untried combination of these three.
-  C also halves the optimizer steps to hold samples equal (3,000 at batch 64
-  against B's 6,000 at batch 32), so B against C is not a width-only contrast;
-  a width test at B's step count would need twice the samples.
+- The full-recipe runs at 792,000 positions are in flight; this record reads none
+  of their results.

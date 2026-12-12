@@ -2,21 +2,50 @@
 # value and reference are holdout KL on the same 2,000 positions; reference is
 # the line the claim is measured against. Labels avoid commas so the columns
 # stay three-wide.
+# Capacity: width has never paid at any sample budget.
 capacity,2.78x params at 192k samples,1.6712,1.6739
 capacity,2.68x params at 768k samples,1.5989,1.5468
 capacity,2.68x params at 2496k samples,1.5113,1.2275
+# Teacher depth at a fixed budget.
 depth,depth 10 at 874k samples (240k positions),1.5377,1.5468
+# The fixed sinusoid position table.
 encoding,sinusoids at 192k samples (812805 params),1.6281,1.6739
+# A run's own checkpoints average; different runs do not.
 merge,last-two average at 768k samples,1.5571,1.5690
+# More distinct positions at a fixed sample budget.
 fixed-budget,312k positions at 192k samples,1.6559,1.6281
+# Positions against schedule on the same corpus.
 confound,552k positions through the 792k ladder,1.2882,1.2275
+# Repetition and the seed spread.
 repetition,fourth dose on 72k positions (1536k samples),1.5899,1.5675
 seeds,fresh 312k ladder (768k samples),1.5733,1.5468
 seeds,fresh 792k ladder (2496k samples),1.2664,1.2275
+seeds,48k plain draw 1,1.4830,1.4635
+seeds,48k plain draw 2,1.4776,1.4635
+seeds,48k plain draw 3,1.4652,1.4635
+# The corpus knee.
 knee,1192k positions at 3.64 epochs,1.1944,1.1672
+# The one-ply encoding, and which half of it pays.
 facts,eight one-ply planes at 48k samples,1.4537,1.6765
+split,material planes alone at 48k samples,1.6725,1.6765
+split,attack maps alone at 48k samples,1.4651,1.6765
+split,attack maps against all 34 planes,1.4651,1.4537
+# Lookahead: breadth pays, depth does not, and the weights rely on the search.
 lookahead,one ply over every legal move at 48k samples,1.2619,1.4716
 lookahead,search removed from the 64-candidate arm,1.5976,1.4716
+# Schedule shape and augmentation at the same 48,000 samples.
+cycles,6 shorter cycles at 48k samples,1.4792,1.4716
+cycles,3 shorter cycles at 48k samples,1.5018,1.4716
+symmetry,mirrored batches at 48k samples,1.4871,1.4716
+distillation,detached search target at 48k samples,1.4831,1.4716
+# The recipe costs against the best line.
 recipe,batch 128 and no weight decay at 2880k samples,1.3664,1.1672
+# Attention architecture arms at 48,000 samples.
 attention,pair bias at 48k samples,1.4744,1.4635
 attention,tied loop at 48k samples,1.4887,1.4635
+# The five one-ply plane groups against the 48,000-sample plain control.
+groups,checks planes at 48k samples,1.4094,1.4635
+groups,see planes at 48k samples,1.4423,1.4635
+groups,king planes at 48k samples,1.4662,1.4635
+groups,rays planes at 48k samples,1.4827,1.4635
+groups,pins planes at 48k samples,1.4921,1.4635

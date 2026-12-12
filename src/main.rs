@@ -288,6 +288,16 @@ struct PlotArgs {
     /// Claims table (`figure,label,value,reference`); draws dot plots.
     #[arg(long)]
     compare: Option<PathBuf>,
+    /// Curve table (`series,x,y`); draws measured curves against a shared pair
+    /// of axes.
+    #[arg(long)]
+    curve: Option<PathBuf>,
+    /// X axis label of a curve figure.
+    #[arg(long, default_value = "x")]
+    xlabel: String,
+    /// Y axis label of a curve figure.
+    #[arg(long, default_value = "y")]
+    ylabel: String,
     /// Which `figure` group of the claims table to draw.
     #[arg(long)]
     figure: Option<String>,
@@ -320,6 +330,52 @@ struct ClaimRow {
     label: String,
     value: f64,
     reference: f64,
+}
+
+/// One row of a curve table.
+struct CurveRow {
+    series: String,
+    x: f64,
+    y: f64,
+}
+
+/// Reads `series,x,y`, skipping the header and comments.
+fn read_curve(path: &std::path::Path) -> Result<Vec<CurveRow>> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading `{}`", path.display()))?;
+    let mut rows = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("series,") {
+            continue;
+        }
+        let fields: Vec<&str> = line.split(',').map(str::trim).collect();
+        if fields.len() < 3 {
+            bail!(
+                "`{}` line {}: expected series,x,y",
+                path.display(),
+                index + 1
+            );
+        }
+        let number = |field: &str, what: &str| -> Result<f64> {
+            field.parse::<f64>().with_context(|| {
+                format!(
+                    "`{}` line {}: `{what}` is not a number",
+                    path.display(),
+                    index + 1
+                )
+            })
+        };
+        rows.push(CurveRow {
+            series: fields[0].to_string(),
+            x: number(fields[1], "x")?,
+            y: number(fields[2], "y")?,
+        });
+    }
+    if rows.is_empty() {
+        bail!("`{}` has no rows", path.display());
+    }
+    Ok(rows)
 }
 
 /// Reads `figure,label,value,reference`, skipping the header and comments.
@@ -623,6 +679,52 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Plot(args) => {
+            if let Some(table) = &args.curve {
+                let rows = read_curve(table)?;
+                let mut names: Vec<String> = Vec::new();
+                for row in &rows {
+                    if !names.contains(&row.series) {
+                        names.push(row.series.clone());
+                    }
+                }
+                let grouped: Vec<Vec<plot::CurvePoint>> = names
+                    .iter()
+                    .map(|name| {
+                        rows.iter()
+                            .filter(|row| &row.series == name)
+                            .map(|row| plot::CurvePoint { x: row.x, y: row.y })
+                            .collect()
+                    })
+                    .collect();
+                let series: Vec<plot::CurveSeries<'_>> = names
+                    .iter()
+                    .zip(grouped.iter())
+                    .map(|(name, points)| plot::CurveSeries {
+                        name: name.as_str(),
+                        points,
+                    })
+                    .collect();
+                let title = args
+                    .title
+                    .clone()
+                    .unwrap_or_else(|| format!("{} against {}", args.ylabel, args.xlabel));
+                let out = args
+                    .out
+                    .clone()
+                    .unwrap_or_else(|| table.with_extension("svg"));
+                std::fs::write(
+                    &out,
+                    plot::curve_svg(&series, &title, &args.xlabel, &args.ylabel),
+                )
+                .with_context(|| format!("writing `{}`", out.display()))?;
+                eprintln!(
+                    "wrote {} ({} series, {} points)",
+                    out.display(),
+                    series.len(),
+                    rows.len()
+                );
+                return Ok(());
+            }
             if let Some(table) = &args.compare {
                 let rows: Vec<ClaimRow> = read_claims(table)?
                     .into_iter()

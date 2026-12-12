@@ -1,0 +1,12 @@
+# series,x,y
+# 72k-single-48k-checks against the 72k-single-48k-plain control, split into the
+# same quartiles of teacher entropy. x is the quartile's mean teacher entropy;
+# y is holdout KL.
+control,0.1705,1.4175
+control,0.8224,1.3865
+control,1.1831,1.4524
+control,1.3476,1.5976
+checks,0.1705,1.3088
+checks,0.8224,1.3165
+checks,1.1831,1.4122
+checks,1.3476,1.6000

@@ -112,7 +112,11 @@ one-ply planes landed, `p34` the current one.
 Two tables feed the figures, and both are tracked beside them: `ladder.csv` is
 one row per measured holdout line (`run,corpus,samples,epochs,kl,...`), and
 `claims.csv` is one row per claim (`figure,label,value,reference`), where the
-reference is the line the claim is measured against.
+reference is the line the claim is measured against. Three more tables carry the
+readings whose `x` is not a sample count: `diagnostics-temperature.csv`
+(`series,x,y` over the logit scale), `diagnostics-buckets.csv` (the holdout split
+by teacher entropy at three temperatures) and `checks-buckets.csv` (the control
+and the checks arm on the same quartiles).
 
 | figure | mode | what it draws |
 |---|---|---|
@@ -123,3 +127,6 @@ reference is the line the claim is measured against.
 | `fig-scaling.svg` | `plot --scaling` | KL against samples, one colour per corpus |
 | `fig-scaling-epochs.svg` | `plot --scaling --x epochs` | the same lines against epochs |
 | `fig-claim-*.svg` | `plot --compare --figure <name>` | one row per claim: hollow reference, filled measurement, signed delta |
+| `fig-temperature.svg` | `plot --curve` | holdout KL against tau, one line per reading |
+| `fig-buckets.svg` | `plot --curve` | holdout KL against teacher entropy at tau 0.7, 1.0 and 1.5 |
+| `fig-checks-buckets.svg` | `plot --curve` | the control and the checks arm against teacher entropy |

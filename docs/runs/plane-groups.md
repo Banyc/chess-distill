@@ -28,6 +28,8 @@ the four-run 48k spread measured here, 0.0195.
 - **Rays cost the most and pay nothing.** Eight planes, the widest encoding,
   inside the spread on the wrong side.
 
+![the five groups against the plain control](figures/fig-claim-groups.svg)
+
 ## What this does not settle
 
 One seed per arm, screened at 0.67 epochs. The two winners differ in kind —
@@ -52,3 +54,5 @@ three sharper quartiles and barely moves in the flattest.
 That is the shape the group was chosen for: the enemy king's attack zone is a
 fact about decided positions, and it pays where the teacher is decided. It does
 nothing for the ambiguous tail, where the remaining error is not about checks.
+
+![control and checks against teacher entropy](figures/fig-checks-buckets.svg)

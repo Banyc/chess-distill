@@ -22,8 +22,8 @@ const X_TICKS: usize = 6;
 /// noisy, and the trend is what the reader needs.
 const SMOOTH_WINDOW: usize = 19;
 /// Colour per series, in order.
-const COLORS: [&str; 7] = [
-    "#1f6feb", "#d1495b", "#2a9d8f", "#8a4fbd", "#e08a1e", "#4a4a4a", "#b0207a",
+const COLORS: [&str; 8] = [
+    "#1f6feb", "#d1495b", "#2a9d8f", "#8a4fbd", "#e08a1e", "#4a4a4a", "#b0207a", "#6b8e23",
 ];
 
 /// One run's history as it appears in the figure.
@@ -496,6 +496,42 @@ mod tests {
     }
 
     #[test]
+    fn a_curve_draws_one_line_and_a_marker_per_point() {
+        let temperature = [
+            CurvePoint { x: 0.5, y: 1.65 },
+            CurvePoint { x: 1.0, y: 1.17 },
+            CurvePoint { x: 2.0, y: 1.43 },
+        ];
+        let buckets = [
+            CurvePoint { x: 0.17, y: 1.00 },
+            CurvePoint { x: 1.35, y: 1.38 },
+        ];
+        let svg = curve_svg(
+            &[
+                CurveSeries {
+                    name: "tau 1.0",
+                    points: &temperature,
+                },
+                CurveSeries {
+                    name: "tau 0.7",
+                    points: &buckets,
+                },
+            ],
+            "temperature sweep",
+            "tau",
+            "holdout kl",
+        );
+        assert_eq!(svg.matches("class=\"trend\"").count(), 2);
+        // One marker per measured point; the legend uses line swatches.
+        assert_eq!(
+            svg.matches("<circle").count(),
+            temperature.len() + buckets.len()
+        );
+        assert!(svg.contains(">tau<") && svg.contains(">holdout kl<"));
+        assert!(svg.contains("tau 1.0") && svg.contains("tau 0.7"));
+    }
+
+    #[test]
     fn a_run_without_the_decomposition_has_no_kl_curve() {
         let points = points(10);
         let svg = loss_svg(
@@ -861,6 +897,179 @@ pub fn compare_svg(points: &[ClaimPoint<'_>], title: &str) -> String {
         yaxis = HEIGHT - 20.0,
         legend_x = x0 + 8.0,
         legend_y = y0 - 10.0,
+    );
+    svg
+}
+
+/// One point on a measured curve.
+#[derive(Debug, Clone, Copy)]
+pub struct CurvePoint {
+    /// The quantity on the horizontal axis.
+    pub x: f64,
+    /// The measured value on the vertical axis.
+    pub y: f64,
+}
+
+/// One labelled curve: a series of measured points.
+#[derive(Debug, Clone, Copy)]
+pub struct CurveSeries<'a> {
+    /// Legend text.
+    pub name: &'a str,
+    /// The measured points, joined in increasing `x`.
+    pub points: &'a [CurvePoint],
+}
+
+/// Renders one or more measured curves against a shared pair of axes.
+///
+/// The scaling figure joins runs of one corpus; the loss figure joins steps of
+/// one run. This figure is for a reading whose `x` is neither: a temperature
+/// sweep, a table bucketed by teacher entropy, or any other measured curve.
+/// Every series is joined in increasing `x`, and the legend keys the names.
+pub fn curve_svg(series: &[CurveSeries<'_>], title: &str, x_label: &str, y_label: &str) -> String {
+    let series: Vec<CurveSeries<'_>> = series
+        .iter()
+        .copied()
+        .filter(|series| !series.points.is_empty())
+        .collect();
+    assert!(!series.is_empty(), "a figure needs at least one point");
+    assert!(
+        series.len() <= COLORS.len(),
+        "too many series for the palette"
+    );
+
+    let (x0, x1) = (LEFT, WIDTH - RIGHT);
+    let (y0, y1) = (TOP, HEIGHT - BOTTOM);
+
+    let mut x_lo = f64::INFINITY;
+    let mut x_hi = f64::NEG_INFINITY;
+    let mut y_lo = f64::INFINITY;
+    let mut y_hi = f64::NEG_INFINITY;
+    for point in series.iter().flat_map(|series| series.points.iter()) {
+        x_lo = x_lo.min(point.x);
+        x_hi = x_hi.max(point.x);
+        y_lo = y_lo.min(point.y);
+        y_hi = y_hi.max(point.y);
+    }
+    let (x_lo, x_hi) = if x_hi > x_lo {
+        (x_lo, x_hi)
+    } else {
+        (x_lo - 1.0, x_hi + 1.0)
+    };
+    let pad = ((y_hi - y_lo) * 0.08).max(1e-3);
+    let (y_lo, y_hi) = (y_lo - pad, y_hi + pad);
+
+    let px = |value: f64| x0 + (value - x_lo) / (x_hi - x_lo) * (x1 - x0);
+    let py = |value: f64| y1 - (value - y_lo) / (y_hi - y_lo) * (y1 - y0);
+
+    let mut svg = String::new();
+    let _ = write!(
+        svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">
+<style>
+.axis{{stroke:#444;stroke-width:1}}
+.grid{{stroke:#d8d8d8;stroke-width:1;stroke-dasharray:3 3}}
+.tick{{fill:#333;font-family:sans-serif;font-size:12px}}
+.label{{fill:#222;font-family:sans-serif;font-size:13px}}
+.title{{fill:#111;font-family:sans-serif;font-size:17px;font-weight:600}}
+.trend{{fill:none;stroke-width:2}}
+</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="title" x="{cx}" y="28" text-anchor="middle">{title}</text>
+"##,
+        cx = WIDTH / 2.0,
+        title = escape(title),
+    );
+
+    for tick in 0..=Y_TICKS {
+        let fraction = tick as f64 / Y_TICKS as f64;
+        let value = y_lo + (y_hi - y_lo) * fraction;
+        let y = py(value);
+        let _ = write!(
+            svg,
+            r##"<line class="grid" x1="{x0}" y1="{y:.1}" x2="{x1}" y2="{y:.1}"/>
+<text class="tick" x="{tx}" y="{ty:.1}" text-anchor="end">{value:.3}</text>
+"##,
+            x0 = x0,
+            x1 = x1,
+            tx = x0 - 8.0,
+            ty = y + 4.0,
+            value = value,
+        );
+    }
+
+    for tick in 0..=X_TICKS {
+        let fraction = tick as f64 / X_TICKS as f64;
+        let value = x_lo + (x_hi - x_lo) * fraction;
+        let x = px(value);
+        let _ = write!(
+            svg,
+            r##"<line class="grid" x1="{x:.1}" y1="{y0}" x2="{x:.1}" y2="{y1}"/>
+<text class="tick" x="{x:.1}" y="{ty:.1}" text-anchor="middle">{value:.2}</text>
+"##,
+            y0 = y0,
+            y1 = y1,
+            ty = y1 + 20.0,
+            value = value,
+        );
+    }
+
+    for (index, series) in series.iter().enumerate() {
+        let color = COLORS[index];
+        let mut points: Vec<&CurvePoint> = series.points.iter().collect();
+        points.sort_by(|a, b| a.x.total_cmp(&b.x));
+        let mut line = String::new();
+        for (position, point) in points.iter().enumerate() {
+            let prefix = if position == 0 { "" } else { " " };
+            let _ = write!(line, "{prefix}{:.1},{:.1}", px(point.x), py(point.y));
+        }
+        let _ = writeln!(
+            svg,
+            "<polyline class=\"trend\" stroke=\"{color}\" points=\"{line}\"/>"
+        );
+        for point in &points {
+            let _ = writeln!(
+                svg,
+                r##"<circle cx="{x:.1}" cy="{y:.1}" r="3.5" fill="{color}"/>"##,
+                x = px(point.x),
+                y = py(point.y),
+            );
+        }
+    }
+
+    for (index, series) in series.iter().enumerate() {
+        let legend_y = y0 + 16.0 + index as f64 * 18.0;
+        let _ = write!(
+            svg,
+            r##"<line x1="{swatch_x}" y1="{legend_y}" x2="{swatch_end}" y2="{legend_y}" stroke="{color}" stroke-width="2"/>
+<text class="tick" x="{legend_text}" y="{legend_text_y}">{name}</text>
+"##,
+            swatch_x = x1 - 218.0,
+            swatch_end = x1 - 200.0,
+            legend_y = legend_y,
+            legend_text = x1 - 192.0,
+            legend_text_y = legend_y + 4.0,
+            color = COLORS[index],
+            name = escape(series.name),
+        );
+    }
+
+    let _ = write!(
+        svg,
+        r##"<line class="axis" x1="{x0}" y1="{y1}" x2="{x1}" y2="{y1}"/>
+<line class="axis" x1="{x0}" y1="{y0}" x2="{x0}" y2="{y1}"/>
+<text class="label" x="{xmid:.1}" y="{yaxis:.1}" text-anchor="middle">{xlabel}</text>
+<text class="label" transform="translate(26,{ymid:.1}) rotate(-90)" text-anchor="middle">{ylabel}</text>
+</svg>
+"##,
+        x0 = x0,
+        x1 = x1,
+        y0 = y0,
+        y1 = y1,
+        xmid = (x0 + x1) / 2.0,
+        ymid = (y0 + y1) / 2.0,
+        yaxis = HEIGHT - 20.0,
+        xlabel = escape(x_label),
+        ylabel = escape(y_label),
     );
     svg
 }

@@ -1,0 +1,15 @@
+# series,x,y
+# The 792k-slow-2880k/final holdout split into quartiles of teacher entropy,
+# sharp first. x is the quartile's mean teacher entropy; y is holdout KL.
+tau 0.7,0.1705,0.9366
+tau 0.7,0.8224,1.1201
+tau 0.7,1.1831,1.4646
+tau 0.7,1.3476,1.6344
+tau 1.0,0.1705,1.0031
+tau 1.0,0.8224,1.0341
+tau 1.0,1.1831,1.2471
+tau 1.0,1.3476,1.3844
+tau 1.5,0.1705,1.2766
+tau 1.5,0.8224,1.1741
+tau 1.5,1.1831,1.2720
+tau 1.5,1.3476,1.3605

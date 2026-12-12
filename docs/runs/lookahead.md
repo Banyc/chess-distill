@@ -52,6 +52,8 @@ KL scores coverage of the teacher's tail, overlap and top-1 score the product of
 the two peaks, and a rule that re-ranks by the model's own value sharpens the
 peak without widening the tail.
 
+![breadth against depth, and the search removed](figures/fig-claim-lookahead.svg)
+
 ## What this does not settle
 
 - **The candidate set is the prior's own top eight**, so a move the prior ranks

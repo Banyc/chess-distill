@@ -22,6 +22,8 @@ the same parameters. The control is the same recipe, path and budget with
 - **The second pass costs compute and buys nothing here.** 0.305 against 0.240
   s/step, on a shared device, for the same parameters and the same 1,500 steps.
 
+![pair bias and tied loop against the plain control](figures/fig-claim-attention.svg)
+
 ## What this does not settle
 
 The 48,000-sample spread has never been measured anywhere in the repository, and

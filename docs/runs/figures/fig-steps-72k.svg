@@ -35,14 +35,37 @@
 <text class="tick" x="789.7" y="498.0" text-anchor="middle">1280k</text>
 <line class="grid" x1="932.0" y1="56" x2="932.0" y2="478"/>
 <text class="tick" x="932.0" y="498.0" text-anchor="middle">1536k</text>
-<polyline class="trend" stroke="#1f6feb" points="104.7,85.1 505.0,155.5 718.5,180.7 932.0,161.1"/>
+<polyline class="trend" stroke="#1f6feb" points="104.7,85.1 184.8,87.4 291.5,152.5 505.0,155.5 718.5,180.7 932.0,161.1"/>
 <circle cx="104.7" cy="85.1" r="3.5" fill="#1f6feb"/>
 <circle cx="104.7" cy="280.6" r="3.5" fill="#1f6feb"/>
 <circle cx="104.7" cy="264.9" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="272.0" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="254.9" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="259.6" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="270.5" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="258.2" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="238.4" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="251.3" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="254.8" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="88.6" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="270.6" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="262.4" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="249.9" r="3.5" fill="#1f6feb"/>
 <circle cx="104.7" cy="234.3" r="3.5" fill="#1f6feb"/>
 <circle cx="104.7" cy="448.9" r="3.5" fill="#1f6feb"/>
 <circle cx="104.7" cy="259.7" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="246.9" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="319.5" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="290.6" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="269.6" r="3.5" fill="#1f6feb"/>
+<circle cx="104.7" cy="255.2" r="3.5" fill="#1f6feb"/>
+<circle cx="184.8" cy="87.4" r="3.5" fill="#1f6feb"/>
+<circle cx="184.8" cy="85.8" r="3.5" fill="#1f6feb"/>
+<circle cx="184.8" cy="89.8" r="3.5" fill="#1f6feb"/>
+<circle cx="184.8" cy="127.6" r="3.5" fill="#1f6feb"/>
+<circle cx="291.5" cy="152.5" r="3.5" fill="#1f6feb"/>
 <circle cx="505.0" cy="155.5" r="3.5" fill="#1f6feb"/>
+<circle cx="505.0" cy="189.9" r="3.5" fill="#1f6feb"/>
 <circle cx="718.5" cy="180.7" r="3.5" fill="#1f6feb"/>
 <circle cx="932.0" cy="161.1" r="3.5" fill="#1f6feb"/>
 <circle cx="714" cy="72" r="3.5" fill="#1f6feb"/>
