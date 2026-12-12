@@ -5,8 +5,8 @@ use candle_core::{Device, Tensor};
 
 use crate::board::MoveIndex;
 use crate::board::Position;
-use crate::board::mv::index as move_index;
-use crate::board::position::{from_fen, legal_moves};
+use crate::board::mv::{index as move_index, mirror_index};
+use crate::board::position::{from_fen, legal_moves, mirror180};
 use crate::encode::encode;
 use crate::encode::planes::{BOARD_SQUARES, Encoding};
 use crate::teacher::{TeacherParams, distribution, value_target};
@@ -102,6 +102,85 @@ impl Batch {
     /// Whether the batch holds no sample.
     pub fn is_empty(&self) -> bool {
         self.legal.is_empty()
+    }
+
+    /// The same batch with a different target per position.
+    pub fn with_target(&self, target: Vec<Vec<f32>>) -> Result<Batch> {
+        if target.len() != self.len() {
+            bail!("{} target rows for {} positions", target.len(), self.len());
+        }
+        for (row, row_target) in target.iter().enumerate() {
+            if row_target.len() != self.legal[row].len() {
+                bail!(
+                    "row {row} has {} target values and {} legal moves",
+                    row_target.len(),
+                    self.legal[row].len()
+                );
+            }
+        }
+        Ok(Batch {
+            planes: self.planes.clone(),
+            legal: self.legal.clone(),
+            target,
+            value: self.value.clone(),
+            positions: self.positions.clone(),
+        })
+    }
+
+    /// The batch with every odd sample rotated 180° and colour-swapped.
+    ///
+    /// Chess is symmetric under that transform, so a target row is unchanged
+    /// once its indices are mirrored, and the value changes sign with the side
+    /// to move. Even samples keep the orientation the teacher saw, so a batch
+    /// carries both.
+    pub fn mirrored(&self, encoding: Encoding) -> Result<Batch> {
+        let mut planes = Vec::with_capacity(self.len() * encoding.encoded_size());
+        let mut legal = Vec::with_capacity(self.len());
+        let mut target = Vec::with_capacity(self.len());
+        let mut value = Vec::with_capacity(self.len());
+        let mut positions = Vec::with_capacity(self.len());
+        for (sample, position) in self.positions.iter().enumerate() {
+            let mirrored = if sample % 2 == 1 {
+                mirror180(position)
+            } else {
+                None
+            };
+            match mirrored {
+                Some(mirrored) => {
+                    planes.extend_from_slice(&encode(&mirrored, encoding));
+                    legal.push(
+                        self.legal[sample]
+                            .iter()
+                            .copied()
+                            .map(mirror_index)
+                            .collect(),
+                    );
+                    target.push(self.target[sample].clone());
+                    value.push(-self.value[sample]);
+                    positions.push(mirrored);
+                }
+                None => {
+                    // Even samples, and positions holding a castling right that
+                    // the rotation cannot preserve, stay as the teacher saw them.
+                    planes.extend_from_slice(&encode(position, encoding));
+                    legal.push(self.legal[sample].clone());
+                    target.push(self.target[sample].clone());
+                    value.push(self.value[sample]);
+                    positions.push(position.clone());
+                }
+            }
+        }
+        Ok(Batch {
+            planes: Tensor::from_vec(
+                planes,
+                (self.len(), encoding.planes(), BOARD_SQUARES),
+                self.planes.device(),
+            )?,
+            legal,
+            target,
+            value,
+            positions,
+        })
     }
 }
 
@@ -212,5 +291,52 @@ mod tests {
         assert_eq!(batch.target[0].len(), 20);
         assert_eq!(batch.target[0].iter().filter(|p| **p > 0.0).count(), 1);
         assert!((batch.target[0].iter().sum::<f32>() - 1.0).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::*;
+
+    #[test]
+    fn the_mirror_keeps_even_samples_and_rotates_the_odd_ones() {
+        let device = Device::Cpu;
+        let position = from_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1").unwrap();
+        let legal: Vec<MoveIndex> = legal_moves(&position)
+            .iter()
+            .map(|mv| move_index(*mv))
+            .collect();
+        let planes = Tensor::from_vec(
+            [
+                encode(&position, Encoding::Facts),
+                encode(&position, Encoding::Facts),
+            ]
+            .concat(),
+            (2, Encoding::Facts.planes(), BOARD_SQUARES),
+            &device,
+        )
+        .unwrap();
+        let batch = Batch {
+            planes,
+            legal: vec![legal.clone(), legal.clone()],
+            target: vec![vec![0.5; legal.len()], vec![0.5; legal.len()]],
+            value: vec![0.25, 0.25],
+            positions: vec![position.clone(), position.clone()],
+        };
+
+        let mirrored = batch.mirrored(Encoding::Facts).unwrap();
+        assert_eq!(mirrored.positions[0], position, "even sample untouched");
+        assert_eq!(mirrored.value[0], 0.25);
+        assert_eq!(
+            mirrored.positions[1],
+            mirror180(&position).unwrap(),
+            "odd sample rotated"
+        );
+        assert_eq!(mirrored.value[1], -0.25, "the side to move changed");
+        assert_eq!(
+            mirrored.legal[1],
+            legal.iter().copied().map(mirror_index).collect::<Vec<_>>()
+        );
+        assert_eq!(mirrored.target[1], vec![0.5; legal.len()]);
     }
 }

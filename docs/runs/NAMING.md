@@ -62,6 +62,13 @@ sinusoid position encoding landed, kept because their numbers are quoted).
 A lookahead variant names the candidate set and the depth: `la<k>` is one ply
 over the top `k` candidates, `la64` being the cap, so every legal move in
 essentially every position; `la<k>p<n>` states the ply count as well.
+`dist<k>` marks an arm trained against the model's own one-ply search as a target,
+with the plain forward pass.
+`sym` marks the arm trained with half of every batch rotated and colour-swapped.
+`p<k>m` and `p<k>a` name a subset of the one-ply planes: the base encoding
+plus the material balance, or plus the attack/threat/mobility maps.
+`c<k>` states a ladder-style arm's cycle count when the arms differ in
+it: `c6` shares one budget over six cycles, `c3` over three.
 `p<k>` marks the plane count where an arm tests it: `p26` is the encoding before the
 one-ply planes landed, `p34` the current one.
 `recipe` marks the batch-128, zero-weight-decay arm.

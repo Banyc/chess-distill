@@ -67,6 +67,17 @@ pub fn index(mv: Move) -> MoveIndex {
     ((origin * 64 + destination) * PROMOTION_COUNT as u32 + promotion) as MoveIndex
 }
 
+/// The same move under the 180° rotation: both squares mirrored, the promotion
+/// role unchanged. It is its own inverse.
+pub fn mirror_index(index: MoveIndex) -> MoveIndex {
+    const SQUARES: u16 = 64;
+    let promotion = index % PROMOTION_COUNT as u16;
+    let pair = index / PROMOTION_COUNT as u16;
+    let from = pair / SQUARES;
+    let to = pair % SQUARES;
+    ((SQUARES - 1 - from) * SQUARES + (SQUARES - 1 - to)) * PROMOTION_COUNT as u16 + promotion
+}
+
 /// Position of a promotion role in the index's fastest varying axis.
 pub fn promotion_index(role: Option<Role>) -> usize {
     match role {
@@ -222,5 +233,19 @@ mod tests {
             parse_uci("a7a8q"),
             Some((Square::A7, Square::A8, Some(Role::Queen)))
         );
+    }
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::*;
+
+    #[test]
+    fn the_mirror_index_rotates_both_squares_and_is_its_own_inverse() {
+        // e2e4 is 3980; the same move for the other side is e7e5, 16495.
+        assert_eq!(mirror_index(3980), 16495);
+        for index in [0u16, 1, 4, 5, 3980, 16495, 20_479] {
+            assert_eq!(mirror_index(mirror_index(index)), index, "index {index}");
+        }
     }
 }

@@ -1,0 +1,19 @@
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-p26a/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-p26a/train.toml \
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-p26a
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-p26a/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-p26a/final
+device:     Vulkan, alone on the device
+mask:       planes = 8589934591 - planes 0-32, i.e. the base encoding plus the attack, pawn-attack,
+            mobility, danger and opportunity maps, and no material balance
+clock:      final saved 16:14:59, 1,500 steps; p26m's final was 16:09:19, so the two took 5m40s
+            apart, and no cross-arm clock comparison is made
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 813829
+reference:  72k-single-48k-p26 for the subset test and 72k-single-48k-p34 for the total
+reading:    gate: result against the base 26 (-0.2114 nats, 5.4x the spread, top-1 +0.0475, overlap
+            +0.0203): the seven attack maps carry essentially the whole 0.2228. Against all 34 planes
+            it is gate: inside the spread (+0.0114, 0.29x) with top-1 +0.0100 and overlap -0.0119, so
+            the maps alone are as good on KL as the full encoding, sharper on the peak and thinner on
+            the tail. Material costs nothing to drop for the policy and is what the value head wants.

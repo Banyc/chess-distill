@@ -348,6 +348,7 @@ mod tests {
                 plies: 1,
                 variant: ModelVariant::Plain,
                 encoding: None,
+                planes: None,
             },
             &Device::Cpu,
         )
@@ -568,6 +569,7 @@ mod tests {
                 plies: 2,
                 variant: ModelVariant::Plain,
                 encoding: None,
+                planes: None,
             },
             &Device::Cpu,
         )
@@ -658,6 +660,7 @@ mod tests {
                 plies: 2,
                 variant: ModelVariant::Plain,
                 encoding: None,
+                planes: None,
             },
             &Device::Cpu,
         )
@@ -710,5 +713,157 @@ mod tests {
         let zero = text.replace("lookahead = 8", "lookahead = 0");
         let config: ModelConfig = toml::from_str(&zero).unwrap();
         assert!(config.validate().is_err(), "zero candidates is refused");
+    }
+}
+
+impl PolicyNet {
+    /// The policy the model's own one-ply search would prefer, as a target.
+    ///
+    /// `softmax(logit + LOOKAHEAD_SCALE * (-v(child)))` over the legal moves,
+    /// with the logits and the child values taken as constants. The search runs
+    /// once per batch to build a target and the plain forward pass is trained
+    /// against it, so nothing at inference needs the search — the shape that
+    /// failed was the opposite, with the search inside the forward.
+    pub fn searched_target(
+        &self,
+        planes: &Tensor,
+        legal: &[Vec<MoveIndex>],
+        positions: &[Position],
+        candidates: usize,
+    ) -> Result<Vec<Vec<f32>>> {
+        if candidates == 0 {
+            bail!("distillation needs at least one candidate, not zero");
+        }
+        let batch = planes.dims()[0];
+        if positions.len() != batch || legal.len() != batch {
+            bail!(
+                "distillation needs one position and one move list per row: {batch} rows, \
+                 {} positions, {} move lists",
+                positions.len(),
+                legal.len()
+            );
+        }
+        let device = planes.device();
+        let xs = self.encode(planes)?;
+        let policy = self.head.forward_legal(&xs, legal)?;
+
+        // The children of every row's top candidates, valued in one forward.
+        let mut child_planes: Vec<f32> = Vec::new();
+        let mut picks: Vec<Vec<(usize, usize)>> = Vec::with_capacity(batch);
+        for (row, position) in positions.iter().enumerate() {
+            let prior = policy.position(row)?.to_vec1::<f32>()?;
+            let moves = legal_moves(position);
+            let mut order: Vec<usize> = (0..prior.len()).collect();
+            order.sort_by(|a, b| prior[*b].total_cmp(&prior[*a]));
+            let mut row_picks = Vec::new();
+            for slot in order.into_iter().take(candidates) {
+                let mv = *moves
+                    .get(slot)
+                    .with_context(|| format!("row {row} has no move at slot {slot}"))?;
+                let child = position
+                    .clone()
+                    .play(mv)
+                    .map_err(|error| anyhow!("row {row} slot {slot} does not play: {error}"))?;
+                child_planes.extend_from_slice(&encode(&child, self.encoding));
+                row_picks.push((slot, child_planes.len() / self.encoding.encoded_size() - 1));
+            }
+            picks.push(row_picks);
+        }
+        let count = child_planes.len() / self.encoding.encoded_size();
+        let children = Tensor::from_vec(
+            child_planes,
+            (count, self.encoding.planes(), BOARD_SQUARES),
+            device,
+        )
+        .context("child planes")?;
+        let values = self
+            .value
+            .forward(&self.encode(&children)?)?
+            .to_vec1::<f32>()?;
+
+        let mut targets = Vec::with_capacity(batch);
+        for (row, row_picks) in picks.iter().enumerate() {
+            let mut logits = policy.position(row)?.to_vec1::<f32>()?;
+            for (slot, child) in row_picks {
+                // The child is scored for the opponent, so its value is negated.
+                logits[*slot] += LOOKAHEAD_SCALE * -values[*child];
+            }
+            targets.push(softmax_host(&logits));
+        }
+        Ok(targets)
+    }
+}
+
+/// `softmax` over a slice of logits, in host arithmetic.
+fn softmax_host(values: &[f32]) -> Vec<f32> {
+    let max = values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let exp: Vec<f32> = values.iter().map(|value| (value - max).exp()).collect();
+    let total: f32 = exp.iter().sum();
+    exp.iter().map(|value| value / total).collect()
+}
+
+#[cfg(test)]
+mod distil_tests {
+    use super::*;
+    use crate::board::mv::index as move_index;
+    use crate::board::position::{legal_moves, startpos};
+    use crate::encode::planes::Encoding;
+    use crate::model::{ModelConfig, ModelVariant};
+    use candle_core::Device;
+
+    #[test]
+    fn the_searched_target_is_a_distribution_that_moves_away_from_the_prior() {
+        let net = PolicyNet::new(
+            ModelConfig {
+                d_model: 16,
+                n_layers: 1,
+                n_heads: 2,
+                d_ff: 32,
+                lookahead: None,
+                plies: 1,
+                variant: ModelVariant::Plain,
+                encoding: None,
+                planes: None,
+            },
+            &Device::Cpu,
+        )
+        .unwrap();
+        let position = startpos();
+        let legal: Vec<MoveIndex> = legal_moves(&position)
+            .iter()
+            .map(|mv| move_index(*mv))
+            .collect();
+        let planes = Tensor::from_vec(
+            encode(&position, Encoding::Facts),
+            (1, Encoding::Facts.planes(), BOARD_SQUARES),
+            &Device::Cpu,
+        )
+        .unwrap();
+
+        let prior = net
+            .forward_all(&planes, std::slice::from_ref(&legal))
+            .unwrap()
+            .policy
+            .position(0)
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+        let target = net
+            .searched_target(&planes, std::slice::from_ref(&legal), &[position], 4)
+            .unwrap();
+
+        assert_eq!(target.len(), 1);
+        assert_eq!(target[0].len(), legal.len());
+        let total: f32 = target[0].iter().sum();
+        assert!((total - 1.0).abs() < 1e-4, "the target sums to {total}");
+        let moved: f32 = target[0]
+            .iter()
+            .zip(&prior)
+            .map(|(target, prior)| (target - prior).abs())
+            .sum();
+        assert!(
+            moved > 1e-4,
+            "the target is the prior: nothing was searched"
+        );
     }
 }

@@ -222,6 +222,7 @@ mod tests {
             plies: 1,
             variant: ModelVariant::Plain,
             encoding: None,
+            planes: None,
         }
     }
 

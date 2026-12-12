@@ -1,0 +1,18 @@
+command:    three cycles of 500 steps, chained, all from
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-ladder-48k-c3/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-ladder-48k-c3/cycle<i>.toml \
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-ladder-48k-c3/c<i> [--resume /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-ladder-48k-c3/c<i-1>/final]
+            i from 1 to 3; the first cycle has no --resume
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-ladder-48k-c3/c3/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-ladder-48k-c3/c3/final
+device:     Vulkan, alone on the device
+cycles:     3 x 500 steps, warmup 40 each, a fresh cosine 3e-4 -> 3e-5 and a restarted Adam at every cycle
+clock:      c1 metrics.csv 15:50:43 -> c3 final 15:53:35 = 2m52s for 1,500 steps, 0.115 s/step; from artifact
+            timestamps, and no cross-arm clock comparison is made
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 813829
+reference:  72k-single-48k, the same budget in one 1,500-step cycle: kl 1.4716, top-1 0.4100, overlap 0.2184
+reading:    gate: inside the spread. +0.0302 nats, 0.78x the 0.0389 spread, with top-1 -0.0060 and overlap
+            +0.0030: three restarts do not pay at 48,000 samples either. Both cycle arms land inside the
+            spread, and the only cycle-shape evidence that counts is the recipe pair at 2,880,000 samples.

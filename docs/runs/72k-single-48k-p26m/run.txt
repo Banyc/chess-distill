@@ -1,0 +1,17 @@
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-p26m/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-p26m/train.toml \
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-p26m
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-p26m/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-p26m/final
+device:     Vulkan, alone on the device
+mask:       planes = 8657043455 - planes 0-25 and 33, i.e. the base encoding plus the material
+            balance and nothing else. A masked plane is multiplied by zero, so the shape and the
+            weights are the same 34-input network as every other arm here.
+clock:      final saved 16:09:19, 1,500 steps; no cross-arm clock comparison is made
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 813829
+reference:  72k-single-48k-p26, the base 26 planes: kl 1.6765, top-1 0.3695, overlap 0.1876
+reading:    gate: inside the spread. -0.0040 nats, 0.10x the 0.0389 spread, top-1 +0.0010 and overlap
+            +0.0003. Material buys nothing for the policy - but it is the whole story for the value
+            head, which improves from 0.6949 to 0.2938 with it and only to 0.4023 without it.

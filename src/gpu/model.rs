@@ -70,6 +70,8 @@ pub struct Net {
     pub(crate) embedding_w: Tensor<2>,
     pub(crate) embedding_b: Tensor<1>,
     pub(crate) position: Tensor<2>,
+    /// Planes to feed, one or zero per input plane; absent means all of them.
+    pub(crate) plane_mask: Option<Tensor<3>>,
     pub(crate) layers: Vec<Layer>,
     /// The direction-by-distance table every pass shares; absent when the
     /// variant has no pair-score term.
@@ -147,6 +149,7 @@ impl Net {
             embedding_w: load(&map, "embedding.projection.weight", device)?,
             embedding_b: load(&map, "embedding.projection.bias", device)?,
             position: encoded(device, config.d_model)?,
+            plane_mask: plane_mask(&config, encoding, device)?,
             layers,
             norm_out: load(&map, "encoder.norm_out.weight", device)?,
             destination_w: load(&map, "head.destination.weight", device)?,
@@ -200,7 +203,17 @@ impl Net {
         let d = self.config.d_model;
         let tokens = batch * BOARD_SQUARES;
 
-        let x = planes.clone().swap_dims(1, 2).reshape([tokens, expected]);
+        // A masked plane is zeroed here rather than left out of the tensor, so
+        // the shape and every stored weight stay the same as an arm that uses
+        // all of them.
+        let planes = match &self.plane_mask {
+            Some(mask) => planes
+                .clone()
+                .mul(mask.clone().expand([batch, expected, BOARD_SQUARES])),
+            None => planes.clone(),
+        };
+
+        let x = planes.swap_dims(1, 2).reshape([tokens, expected]);
         let x =
             dense(x, &self.embedding_w, &self.embedding_b, d).reshape([batch, BOARD_SQUARES, d]);
         let position =
@@ -633,6 +646,7 @@ impl Net {
         Ok(Self {
             encoding,
             position: encoded(device, d)?,
+            plane_mask: plane_mask(&config, encoding, device)?,
             layers: (0..config.n_layers).map(|_| layer()).collect(),
             pair_bias,
             pair_bias_slots,
@@ -846,6 +860,39 @@ fn dense(x: Tensor<2>, weight: &Tensor<2>, bias: &Tensor<1>, out: usize) -> Tens
         .add(bias.clone().unsqueeze_dim::<2>(0).expand([rows, out]))
 }
 
+/// The planes a config keeps, as a burn tensor of one and zero; absent means all.
+///
+/// A bit above the encoding's plane count is refused here, where the encoding is
+/// known: `ModelConfig::validate` can only bound the mask by the widest encoding.
+fn plane_mask(
+    config: &ModelConfig,
+    encoding: Encoding,
+    device: &Device,
+) -> Result<Option<Tensor<3>>> {
+    let Some(mask) = config.planes else {
+        return Ok(None);
+    };
+    let planes = encoding.planes();
+    if mask & !(1u64 << planes).wrapping_sub(1) != 0 {
+        bail!("planes mask {mask:#x} names a plane above the {planes} that `{encoding}` writes");
+    }
+    Ok(Some(Tensor::<3>::from_data(
+        TensorData::new(
+            (0..planes)
+                .map(|plane| {
+                    if (mask >> plane) & 1 == 1 {
+                        1.0f32
+                    } else {
+                        0.0
+                    }
+                })
+                .collect::<Vec<f32>>(),
+            [1, planes, 1],
+        ),
+        device,
+    )))
+}
+
 /// The fixed 2-D square encoding, as a burn tensor.
 fn encoded(device: &Device, d_model: usize) -> Result<Tensor<2>> {
     Ok(Tensor::from_data(
@@ -920,6 +967,7 @@ mod tests {
             plies: 1,
             variant: ModelVariant::Plain,
             encoding: None,
+            planes: None,
         };
         let zeros = |shape: [usize; 1]| Tensor::<1>::zeros(shape, &device);
         let zeros2 = |shape: [usize; 2]| Tensor::<2>::zeros(shape, &device);
@@ -939,6 +987,7 @@ mod tests {
             embedding_w: zeros2([16, Encoding::Facts.planes()]),
             embedding_b: zeros([16]),
             position: encoded(&device, 16).unwrap(),
+            plane_mask: None,
             layers: vec![layer],
             encoding: Encoding::Facts,
             pair_bias: None,

@@ -1,0 +1,20 @@
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-sym/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/72k-single-48k-sym/train.toml \
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-sym
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-sym/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill/checkpoints/72k-single-48k-sym/final
+device:     Vulkan, alone on the device
+symmetry:   every odd sample of every batch is rotated 180 degrees and colour-swapped, which is an
+            exact symmetry of the position, the target distribution and the value. Positions holding a
+            castling right are left unmirrored: standard chess castles only from the e-file and the
+            rotation sends e1 to d8, so no right survives it (src/board/position.rs says so and the
+            tests pin both sides). No parameters and nothing at inference changes.
+clock:      final saved 16:38:10; no cross-arm clock comparison is made
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 813829
+reference:  72k-single-48k, the same budget without the augmentation: kl 1.4716, top-1 0.4100, overlap 0.2184
+reading:    gate: inside the spread. +0.0155 nats, 0.40x the 0.0389 spread, with top-1 +0.0095 and
+            overlap -0.0001. Augmentation relieves overfitting, and at 0.67 epochs there is none to
+            relieve - this budget cannot answer the question. The place it could pay is where a corpus
+            is repeated (the 2,880,000-sample lines at 3.6 epochs), which is outside this goal's budget.

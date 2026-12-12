@@ -33,6 +33,8 @@ mod tests {
             log_every: 1,
             save_every: 1,
             device: "cpu".to_string(),
+            symmetry: false,
+            distil: None,
         }
     }
 

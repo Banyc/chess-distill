@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::encode::planes::Encoding;
+use crate::encode::planes::{ALL_PLANES, Encoding};
 
 /// Which attention architecture the weights were built for.
 ///
@@ -113,6 +113,14 @@ pub struct ModelConfig {
     /// checkpoint names its own planes either way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encoding: Option<Encoding>,
+    /// Planes to feed the network, as a bitmask over the encoding; absent means
+    /// all of them.
+    ///
+    /// It changes the input, not the shape: a masked plane is multiplied by
+    /// zero, so a checkpoint without the key behaves as it always did, and an
+    /// arm that tests a subset stays comparable with the arms that use all 34.
+    #[serde(default)]
+    pub planes: Option<u64>,
 }
 
 fn one_ply() -> usize {
@@ -137,6 +145,15 @@ impl ModelConfig {
         }
         if !(1..=2).contains(&self.plies) {
             bail!("plies must be 1 or 2, not {}", self.plies);
+        }
+        if let Some(mask) = self.planes {
+            if mask == 0 {
+                bail!("planes masks every plane out; omit the key to keep all of them");
+            }
+            let known = (1u64 << ALL_PLANES) - 1;
+            if mask & !known != 0 {
+                bail!("planes has bits above plane {}: {mask:#x}", ALL_PLANES - 1);
+            }
         }
         Ok(())
     }
@@ -202,6 +219,7 @@ mod tests {
             plies: 1,
             variant: ModelVariant::Plain,
             encoding: None,
+            planes: None,
         }
     }
 
@@ -246,5 +264,32 @@ mod tests {
         }
         assert!(ModelVariant::Bias.has_pair_bias());
         assert!(!ModelVariant::Plain.has_pair_bias());
+    }
+
+    const BASE: &str = "d_model = 16\nn_layers = 1\nn_heads = 2\nd_ff = 32\n";
+
+    #[test]
+    fn a_config_without_the_planes_key_keeps_all_of_them() {
+        let config: ModelConfig = toml::from_str(BASE).unwrap();
+        assert_eq!(config.planes, None, "a checkpoint from before the key");
+        config.validate().unwrap();
+    }
+
+    #[test]
+    fn a_plane_mask_must_keep_something_and_known_planes_only() {
+        let zero: ModelConfig = toml::from_str(&format!("{BASE}planes = 0\n")).unwrap();
+        assert!(zero.validate().is_err(), "masking every plane is refused");
+
+        let above = format!("{BASE}planes = {}\n", 1u64 << ALL_PLANES);
+        let config: ModelConfig = toml::from_str(&above).unwrap();
+        assert!(
+            config.validate().is_err(),
+            "a bit above the encoding is refused"
+        );
+
+        let kept = (1u64 << 26) - 1;
+        let config: ModelConfig = toml::from_str(&format!("{BASE}planes = {kept}\n")).unwrap();
+        config.validate().unwrap();
+        assert_eq!(config.planes, Some(kept));
     }
 }

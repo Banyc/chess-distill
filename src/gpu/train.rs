@@ -354,6 +354,7 @@ mod tests {
             plies: 1,
             variant: ModelVariant::Plain,
             encoding: None,
+            planes: None,
         };
         let net = Net::init(config, &device).unwrap();
         let dir = std::env::temp_dir().join(format!("chess-distill-resume-{}", std::process::id()));
@@ -386,6 +387,8 @@ mod tests {
             log_every: 1,
             save_every: 1,
             device: "cpu".to_string(),
+            symmetry: false,
+            distil: None,
         };
         assert!(
             require_vulkan(&config).is_err(),

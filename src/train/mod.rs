@@ -51,6 +51,19 @@ pub struct TrainConfig {
     pub log_every: usize,
     /// Steps between checkpoints.
     pub save_every: usize,
+    /// Train on half of every batch rotated 180° with the colours swapped.
+    ///
+    /// Chess is symmetric under that transform, so the target distribution maps
+    /// onto mirrored move indices and the value changes sign with the side to
+    /// move. Absent means off, so an archived run config still loads.
+    #[serde(default)]
+    pub symmetry: bool,
+    /// Candidates to distil the model's own one-ply search from; absent means off.
+    ///
+    /// The search builds a target for every batch and the plain forward pass is
+    /// trained against it, so nothing at inference needs the search.
+    #[serde(default)]
+    pub distil: Option<usize>,
     /// The backend guard: `train` accepts `cpu`, `cuda` or `metal`, `train-gpu`
     /// accepts `vulkan` and refuses any other value, so a run file cannot name
     /// a device the loop that reads it does not use.
@@ -127,6 +140,25 @@ pub fn train(
         let lr = schedule::learning_rate(config, step);
         optimizer.set_learning_rate(lr);
 
+        // Half of every batch is rotated and colour-swapped; the other half keeps
+        // the orientation the teacher saw, so both are in the step.
+        let batch = if config.symmetry {
+            batch.mirrored(net.encoding())?
+        } else {
+            batch
+        };
+
+        // Distillation: the search refines the target, and the plain pass learns
+        // it, so the search is never needed at inference.
+        let batch = match config.distil {
+            Some(candidates) => {
+                let target =
+                    net.searched_target(&batch.planes, &batch.legal, &batch.positions, candidates)?;
+                batch.with_target(target)?
+            }
+            None => batch,
+        };
+
         let output = forward(&net, &batch)?;
         let policy = distillation_loss(&output.policy, &batch.target)?;
         let value = value_loss(&output.value, &batch.value)?;
@@ -193,6 +225,7 @@ mod tests {
                 plies: 1,
                 variant: ModelVariant::Plain,
                 encoding: None,
+                planes: None,
             },
             &device,
         )
@@ -240,6 +273,7 @@ mod tests {
             plies: 1,
             variant: ModelVariant::Plain,
             encoding: None,
+            planes: None,
         };
         let dir =
             std::env::temp_dir().join(format!("chess-distill-cpu-resume-{}", std::process::id()));
@@ -293,6 +327,7 @@ mod tests {
             plies: 1,
             variant: ModelVariant::Plain,
             encoding: None,
+            planes: None,
         };
         let net = PolicyNet::new(model_config, &device).unwrap();
         let vars: Vec<Var> = net.named_vars().into_iter().map(|(_, var)| var).collect();

@@ -5,7 +5,10 @@
 //! sees an illegal move and the teacher is asked about a legal position.
 
 use anyhow::{Context, Result};
-use shakmaty::{CastlingMode, Chess, EnPassantMode, Move, Outcome, Position as _};
+use shakmaty::{
+    Bitboard, Board, CastlingMode, Chess, EnPassantMode, FromSetup, Move, Outcome, Piece,
+    Position as _, Setup, Square,
+};
 
 /// A standard-chess position with side to move, castling rights and counters.
 pub type Position = Chess;
@@ -32,6 +35,57 @@ pub fn to_fen(pos: &Position) -> String {
 /// Every legal move in the position.
 pub fn legal_moves(pos: &Position) -> Vec<Move> {
     pos.legal_moves().iter().copied().collect()
+}
+
+/// The position rotated 180° with the colours swapped, when that is exact.
+///
+/// The transform leaves the teacher's scores unchanged, sends a move
+/// `(from, to, promotion)` to `(63 - from, 63 - to, promotion)`, and negates the
+/// value because the side to move changes; the en passant square rotates with
+/// the board and the halfmove clock is untouched.
+///
+/// It returns `None` when the position holds a castling right. Standard chess
+/// only castles from the e-file and the rotation moves the king off it — e1
+/// lands on d8 — so no right survives the transform, and those positions are
+/// left unmirrored rather than mirrored into a position the rules do not allow.
+pub fn mirror180(pos: &Position) -> Option<Position> {
+    if !pos.castles().castling_rights().is_empty() {
+        return None;
+    }
+    let setup = pos.to_setup(EnPassantMode::Always);
+
+    let mut rotated = setup.board.clone();
+    rotated.flip_horizontal();
+    rotated.flip_vertical();
+    let mut board = Board::empty();
+    for square in Square::ALL {
+        if let Some(piece) = rotated.piece_at(square) {
+            board.set_piece_at(
+                square,
+                Piece {
+                    color: !piece.color,
+                    role: piece.role,
+                },
+            );
+        }
+    }
+
+    let mirrored = Setup {
+        board,
+        promoted: Bitboard::EMPTY,
+        pockets: None,
+        turn: !setup.turn,
+        castling_rights: Bitboard::EMPTY,
+        ep_square: setup.ep_square.map(rotate_square),
+        remaining_checks: None,
+        halfmoves: setup.halfmoves,
+        fullmoves: setup.fullmoves,
+    };
+    Chess::from_setup(mirrored, CastlingMode::Standard).ok()
+}
+
+fn rotate_square(square: Square) -> Square {
+    Square::new(63 - u32::from(square))
 }
 
 /// Applies a move that is legal in `pos`.
@@ -84,5 +138,43 @@ mod tests {
         assert!(is_over(&mate));
         assert!(legal_moves(&mate).is_empty());
         assert!(!is_over(&startpos()));
+    }
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::*;
+
+    #[test]
+    fn a_position_with_a_castling_right_is_not_mirrored() {
+        // The rotation sends e1 to d8, so no castling right can survive it and
+        // those positions are reported as unmirrorable instead.
+        assert_eq!(mirror180(&startpos()), None);
+        assert_eq!(
+            mirror180(&from_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").unwrap()),
+            None
+        );
+    }
+
+    #[test]
+    fn every_piece_lands_on_the_far_square() {
+        // White king e1 (4) goes to d8 as a black king; black king e8 (60) goes
+        // to d1 as a white king; the side to move flips.
+        let position = from_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1").unwrap();
+        let mirrored = mirror180(&position).unwrap();
+        assert_eq!(to_fen(&mirrored), "3k4/8/8/8/8/8/8/3K4 b - - 0 1");
+    }
+
+    #[test]
+    fn the_mirror_is_its_own_inverse() {
+        for fen in [
+            "4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+            "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            "4k3/8/8/3pP3/8/8/8/4K3 w - - 0 2",
+        ] {
+            let position = from_fen(fen).unwrap();
+            let back = mirror180(&mirror180(&position).unwrap()).unwrap();
+            assert_eq!(to_fen(&position), to_fen(&back), "{fen}");
+        }
     }
 }
