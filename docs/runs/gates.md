@@ -29,13 +29,12 @@ Otherwise it is recorded as one of:
 |---|---|---|
 | 312,000 positions | 0.0265 | `312k-ladder-768k` against `-seed2` |
 | 792,000 positions | **0.0389** | `792k-ladder-2496k` against `-seed2` |
-| 48,000 samples | 0.018 seen | `72k-single-48k-p34` (CPU) against `72k-single-48k` (GPU): same shape, two runs, 1.4537 against 1.4716. The pair conflates device with initialisation, so it is evidence about magnitude, not a clean spread |
+| 48,000 samples | **0.0195** | four `plain` runs on one path: `72k-single-48k-plain` 1.4635 and `72k-single-48k-seed{1,2,3}` 1.4652, 1.4776, 1.4830. Four draws make the range a lower bound on the spread |
 
-The gate uses **0.0389** for every arm at or below 48,000 samples: it is the
-largest spread measured anywhere here, and using it is conservative — an arm has
-to move KL further to count than a 0.018 budget would demand. An arm whose
-difference lands between the two is reported as `inside the spread` with both
-numbers named, never as a result.
+The gate uses the spread measured at the budget the arm ran at: **0.0195** at
+48,000 samples, **0.0389** at 792,000. Four draws at 48,000 keep that range a
+lower bound, so an arm whose difference lands between 0.0195 and 0.0389 is
+reported as `suggestive` with both numbers named, never as a result.
 
 ## The arms, read through the gate
 
