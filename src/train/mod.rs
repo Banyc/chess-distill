@@ -192,6 +192,7 @@ mod tests {
                 n_heads: 2,
                 d_ff: 32,
                 lookahead: None,
+                plies: 1,
             },
             &device,
         )
@@ -230,6 +231,7 @@ mod tests {
             n_heads: 2,
             d_ff: 32,
             lookahead: None,
+            plies: 1,
         };
         let dir =
             std::env::temp_dir().join(format!("chess-distill-cpu-resume-{}", std::process::id()));
@@ -274,6 +276,7 @@ mod tests {
             n_heads: 2,
             d_ff: 32,
             lookahead: None,
+            plies: 1,
         };
         let net = PolicyNet::new(model_config, &device).unwrap();
         let vars: Vec<Var> = net.named_vars().into_iter().map(|(_, var)| var).collect();

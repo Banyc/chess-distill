@@ -350,6 +350,7 @@ mod tests {
             n_heads: 2,
             d_ff: 32,
             lookahead: None,
+            plies: 1,
         };
         let net = Net::init(config, &device).unwrap();
         let dir = std::env::temp_dir().join(format!("chess-distill-resume-{}", std::process::id()));

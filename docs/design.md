@@ -153,6 +153,31 @@ implement it. The measurement at 48,000 samples is negative — KL 1.4716 withou
 1.5065 with, 0.90× the seed spread — while top-1 and overlap both improve;
 `docs/runs/one-ply.md` has the pair and the reading.
 
+`plies` in the same file decides how deep that score is taken:
+
+```
+score(p, 0) = v(p)                                  the trunk's value
+score(p, k) = max over the top candidates of -score(child(p, m), k - 1)
+```
+
+So `plies = 1` is the child's own value and `plies = 2` is the best of the
+opponent's replies — `-min` over the grandchildren, which is why a node's
+children are laid out in a padded `[nodes × candidates]` block and reduced with
+one `min` whose padding is masked out. Both levels go through the same weights,
+and a checkpoint records its depth for the same reason it records `lookahead`.
+Two is the limit the code implements; the recursion is rejected above it rather
+than silently flattened.
+
+A finished child is a special case the rule has to name, because it has no
+replies to weigh. At **two plies** it takes its terminal value — 0 for stalemate,
+−1 for checkmate, from its own side to move — rather than a trunk estimate,
+because the trunk's opinion of a finished game is not the game's result. At **one
+ply** the rule stays "minus the child's value" for every child: that is the
+arithmetic the depth-1 records in `docs/runs/` were trained with, and it
+reproduces them exactly (1.5065, 1.2619 and 1.4716 checked after the change).
+The asymmetry is deliberate and is the reason a depth-1 checkpoint stays
+comparable to itself across the addition of `plies`.
+
 ## The objective
 
 `docs/loss.md` derives it. In one line: the loss is `-Σ p log q`, with `p` the

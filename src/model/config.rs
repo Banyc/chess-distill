@@ -26,6 +26,18 @@ pub struct ModelConfig {
     /// config.
     #[serde(default)]
     pub lookahead: Option<usize>,
+    /// Plies the lookahead searches. 1 scores a move by the value of the child
+    /// it leads to; 2 scores it by the best of the opponent's replies, the same
+    /// weights at every level.
+    ///
+    /// Absent means 1, so a checkpoint written before this key behaves as it
+    /// did. It belongs to the shape for the same reason `lookahead` does.
+    #[serde(default = "one_ply")]
+    pub plies: usize,
+}
+
+fn one_ply() -> usize {
+    1
 }
 
 impl ModelConfig {
@@ -45,6 +57,9 @@ impl ModelConfig {
             if candidates == 0 {
                 bail!("lookahead must score at least one candidate, not zero");
             }
+        }
+        if !(1..=2).contains(&self.plies) {
+            bail!("plies must be 1 or 2, not {}", self.plies);
         }
         Ok(())
     }

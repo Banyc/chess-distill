@@ -1,0 +1,29 @@
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill generate \
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/data/holdout-d1-2k \
+              --positions 2000 --depth 1 --multipv 4 --max-plies 100 --skip-plies 8 --seed 2 \
+              --records-per-shard 2000 --stockfish /usr/bin/stockfish
+            the seed, skip and plies are holdout-d10-2k's, so only the label depth changed
+positions:  2,000 FENs on each side, compared with `strings ... | sort -u` over the shard bodies:
+            2,000 in both, `comm -3` empty - the two holdouts are FEN-for-FEN the same positions
+teachers:   /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill teacher-gap \
+              --a /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k \
+              --b /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/data/holdout-d1-2k
+            matched 1977 top1 0.5372 kl_ab 1.0056 kl_ba 0.7996 entropy_a 0.8778 entropy_b 0.8180
+            (1977 positions share at least one reported move; the depth-1 teacher names the depth-10
+            best move 54% of the time and is 1.01 nats away from it)
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu \
+              --data /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/data/holdout-d1-2k \
+              --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-off/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu \
+              --data /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/data/holdout-d1-2k \
+              --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-8/final
+device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
+exclusive:  the device was alone. The user's 792k-recipe-2880k (PID 4112318) ended at 04:13:20, and no
+            chess-distill process was running while these evals ran; docs/runs/one-ply-d1/eval.txt is
+            timestamped 11:25:49, after the job ended and before the next arm began.
+reading:    the KL penalty the lookahead pays against the depth-10 teacher is gone against a depth-1
+            teacher: +0.0349 there, +0.0011 here. Its advantages survive both: top-1 +0.0375 and
+            overlap +0.0164 against depth 10 (0.4100 -> 0.4475, 0.2184 -> 0.2348), top-1 +0.0470 and
+            overlap +0.0240 against depth 1 (0.3345 -> 0.3815, 0.1924 -> 0.2164). So "the lookahead
+            made the student worse" is really "the lookahead made the student disagree with a searching
+            teacher", and the disagreement is with search, not with chess.

@@ -198,8 +198,94 @@ impl Net {
         let policy = self.policy_from(&x, legal)?;
         let value = self.value_from(&x)?;
 
-        let mut picks: Vec<i32> = Vec::new();
-        let mut child_planes: Vec<f32> = Vec::new();
+        let (picks, child_planes, child_positions) =
+            self.candidates(&policy, legal, positions, candidates)?;
+        let count = picks.len();
+        let children = Tensor::<3>::from_data(
+            TensorData::new(child_planes, [count, NUM_PLANES, BOARD_SQUARES]),
+            &self.device,
+        );
+        let child_legal: Vec<Vec<MoveIndex>> = child_positions
+            .iter()
+            .map(|child| legal_moves(child).iter().map(|mv| move_index(*mv)).collect())
+            .collect();
+        // A finished child has no policy to read and no reply to weigh: at two
+        // plies its value is a fact of the rules. At one ply the rule stays
+        // "minus the child's value" for every child, so depth 1 reproduces the
+        // recorded arms exactly.
+        let deep = self.config.plies > 1;
+        let live: Vec<usize> = (0..count)
+            .filter(|child| !deep || !child_legal[*child].is_empty())
+            .collect();
+        let mut score = Tensor::<1>::zeros([count], &self.device);
+        if !live.is_empty() {
+            let index = indices(
+                &live.iter().map(|child| *child as i32).collect::<Vec<i32>>(),
+                &self.device,
+            );
+            let live_planes = children.clone().select(0, index.clone());
+            let live_legal: Vec<Vec<MoveIndex>> =
+                live.iter().map(|child| child_legal[*child].clone()).collect();
+            let live_positions: Vec<Position> =
+                live.iter().map(|child| child_positions[*child].clone()).collect();
+            let live_scores = self.node_scores(
+                &live_planes,
+                &live_legal,
+                &live_positions,
+                self.config.plies - 1,
+                candidates,
+            )?;
+            score = score.select_assign(0, index, live_scores, IndexingUpdateOp::Add);
+        }
+        let score = if deep {
+            let terminal: Vec<f32> = (0..count)
+                .map(|child| {
+                    if child_legal[child].is_empty() {
+                        if child_positions[child].checkers().is_empty() {
+                            0.0
+                        } else {
+                            -1.0
+                        }
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            score.add(Tensor::<1>::from_data(
+                TensorData::new(terminal, [count]),
+                &self.device,
+            ))
+        } else {
+            score
+        };
+        let gain = score.neg().mul_scalar(LOOKAHEAD_SCALE as f64);
+        let values = policy.values.select_assign(
+            0,
+            indices(&picks, &self.device),
+            gain,
+            IndexingUpdateOp::Add,
+        );
+        Ok((
+            LegalLogits {
+                values,
+                offsets: policy.offsets,
+            },
+            value,
+        ))
+    }
+
+    /// The top `candidates` slots of each node by its own policy, the children
+    /// those moves lead to, and the children themselves.
+    fn candidates(
+        &self,
+        policy: &LegalLogits,
+        legal: &[Vec<MoveIndex>],
+        positions: &[Position],
+        candidates: usize,
+    ) -> Result<(Vec<i32>, Vec<f32>, Vec<Position>)> {
+        let mut picks = Vec::new();
+        let mut planes = Vec::new();
+        let mut children = Vec::new();
         for (row, position) in positions.iter().enumerate() {
             let logits = policy.position(row).to_data().try_to_vec::<f32>()?;
             if logits.len() != legal[row].len() {
@@ -228,33 +314,112 @@ impl Net {
                 })?;
                 let encoded = encode(&child);
                 debug_assert_eq!(encoded.len(), ENCODED_SIZE);
-                child_planes.extend_from_slice(&encoded);
+                planes.extend_from_slice(&encoded);
+                children.push(child);
                 picks.push((policy.offsets[row] + slot) as i32);
             }
         }
-
-        let count = picks.len();
-        let children = Tensor::<3>::from_data(
-            TensorData::new(child_planes, [count, NUM_PLANES, BOARD_SQUARES]),
-            &self.device,
-        );
-        let child_value = self.value_from(&self.encode(&children)?)?;
-        let gain = child_value.neg().mul_scalar(LOOKAHEAD_SCALE as f64);
-        let values = policy.values.select_assign(
-            0,
-            indices(&picks, &self.device),
-            gain,
-            IndexingUpdateOp::Add,
-        );
-        Ok((
-            LegalLogits {
-                values,
-                offsets: policy.offsets,
-            },
-            value,
-        ))
+        Ok((picks, planes, children))
     }
 
+    /// The children of every node, laid out `[nodes × candidates]` with short
+    /// rows padded by repeating their last real child, plus a mask that is 1 for
+    /// a real child and 0 for a padding row.
+    fn children_of(
+        &self,
+        policy: &LegalLogits,
+        legal: &[Vec<MoveIndex>],
+        positions: &[Position],
+        candidates: usize,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let mut planes = Vec::with_capacity(positions.len() * candidates * ENCODED_SIZE);
+        let mut mask = Vec::with_capacity(positions.len() * candidates);
+        for (row, position) in positions.iter().enumerate() {
+            let logits = policy.position(row).to_data().try_to_vec::<f32>()?;
+            if logits.len() != legal[row].len() {
+                bail!(
+                    "row {row} has {} logits and {} legal moves",
+                    logits.len(),
+                    legal[row].len()
+                );
+            }
+            let moves = legal_moves(position);
+            let mut order: Vec<usize> = (0..logits.len()).collect();
+            order.sort_by(|a, b| logits[*b].total_cmp(&logits[*a]));
+            let mut real = 0usize;
+            let mut last = Vec::new();
+            for picked in order.into_iter().take(candidates) {
+                let mv = *moves
+                    .get(picked)
+                    .with_context(|| format!("row {row} has no move at slot {picked}"))?;
+                if move_index(mv) != legal[row][picked] {
+                    bail!(
+                        "row {row} slot {picked}: the move list indexes {}, the legal list {}",
+                        move_index(mv),
+                        legal[row][picked]
+                    );
+                }
+                let child = position.clone().play(mv).map_err(|error| {
+                    anyhow::anyhow!("row {row} slot {picked} does not play: {error}")
+                })?;
+                last = encode(&child);
+                planes.extend_from_slice(&last);
+                real += 1;
+            }
+            if real == 0 {
+                bail!("row {row} has no legal move to look ahead from");
+            }
+            for _ in real..candidates {
+                planes.extend_from_slice(&last);
+            }
+            for slot in 0..candidates {
+                mask.push(if slot < real { 1.0 } else { 0.0 });
+            }
+        }
+        Ok((planes, mask))
+    }
+
+    /// Each node's score for its own side to move, `plies` deep: zero plies is
+    /// the trunk's value, one ply the best of the node's children by the negamax
+    /// rule.
+    fn node_scores(
+        &self,
+        planes: &Tensor<3>,
+        legal: &[Vec<MoveIndex>],
+        positions: &[Position],
+        plies: usize,
+        candidates: usize,
+    ) -> Result<Tensor<1>> {
+        if plies == 0 {
+            return self.value_from(&self.encode(planes)?);
+        }
+        if plies > 1 {
+            bail!(
+                "lookahead is implemented one or two plies deep, not {}",
+                plies + 1
+            );
+        }
+        let x = self.encode(planes)?;
+        let policy = self.policy_from(&x, legal)?;
+        let (grand_planes, mask) = self.children_of(&policy, legal, positions, candidates)?;
+        let rows = positions.len();
+        let total = rows * candidates;
+        let grand = Tensor::<3>::from_data(
+            TensorData::new(grand_planes, [total, NUM_PLANES, BOARD_SQUARES]),
+            &self.device,
+        );
+        let values = self.value_from(&self.encode(&grand)?)?;
+        let keep: Vec<f32> = mask.iter().map(|m| 1.0 - m).collect();
+        let big: Vec<f32> = mask.iter().map(|_| 1.0e9).collect();
+        let padded = values
+            .mul(scalars(&mask, &self.device))
+            .add(scalars(&big, &self.device).mul(scalars(&keep, &self.device)));
+        Ok(padded
+            .reshape([rows, candidates])
+            .min_dim(1)
+            .reshape([rows])
+            .neg())
+    }
     /// One forward for a batch: plain, or one ply of lookahead when the model's
     /// shape asks for it.
     pub fn forward_batch(
@@ -623,6 +788,7 @@ mod tests {
             n_heads: 2,
             d_ff: 32,
             lookahead: None,
+            plies: 1,
         };
         let zeros = |shape: [usize; 1]| Tensor::<1>::zeros(shape, &device);
         let zeros2 = |shape: [usize; 2]| Tensor::<2>::zeros(shape, &device);

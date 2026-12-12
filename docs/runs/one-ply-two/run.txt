@@ -1,0 +1,20 @@
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu \
+              --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/one-ply-two/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/one-ply-two/train.toml \
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-two
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-two/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-two/final
+device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
+exclusive:  this arm held the device alone. The user's 792k-recipe-2880k (PID 4112318) had ended at
+            04:13:20, nine hours before this arm; no chess-distill process was running beside it.
+candidates: 8 at each level, so 64 grandchildren per position; plies = 2 in model.toml
+clock:      step-0000500 13:20:23 -> step-0001000 13:36:49 = 500 steps in 16m26s, 1.97 s/step; final
+            13:54:57. The arm's own rate from artifact timestamps; no cross-arm clock comparison.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 813829
+rule:       a finished child takes its terminal value (0 stalemated, -1 checkmated) because the rule
+            weighs its replies and a finished game has none. At one ply the rule stays "minus the
+            child's value" for every child, which is why the depth-1 records still reproduce exactly.
+reading:    KL 1.4775 against the baseline's 1.4716: +0.0059, 0.15x the 0.0389 spread - no effect, and
+            0.2156 worse than spending the same 64 children on breadth (one-ply-all, 1.2619).

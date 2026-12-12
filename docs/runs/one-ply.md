@@ -81,3 +81,66 @@ chess-distill eval-gpu --data data/holdout-d10-2k --checkpoint checkpoints/one-p
 `model.toml` carries `lookahead = 8`; without the key the forward pass is the one
 it was, which `eval-gpu` on `arm-34-plane/final` confirms by reproducing the
 candle line on all six numbers.
+
+## Three measurements on the same budget
+
+Every arm below is a fresh initialisation on the burn path, 1,500 steps at
+batch 32 (48,000 samples) on `data/corpus-72k`, the same schedule, and 813,829
+parameters. They are comparable to each other and not to the CPU lines, which
+differ by the initialisation as well as the device.
+
+| arm | candidates × plies | children per position | d10 KL | d8 KL | overlap | top-1 | value |
+|---|---|---|---|---|---|---|---|
+| `one-ply-off` | — | 0 | 1.4716 | 1.4914 | 0.2184 | 0.4100 | 0.1694 |
+| `one-ply-8` | 8 × 1 | 8 | 1.5065 | 1.5200 | 0.2348 | 0.4475 | 0.2785 |
+| `one-ply-all` | 64 × 1 | up to 64 | **1.2619** | **1.2724** | 0.2580 | 0.4610 | 0.2118 |
+| `one-ply-two` | 8 × 2 | 64 | 1.4775 | 1.4899 | 0.2407 | 0.4555 | 0.1960 |
+
+### 1. The teacher decides how the lookahead looks
+
+`docs/runs/one-ply-d1/` scores the first two arms against a **depth-1** teacher
+on the same 2,000 positions (FEN-for-FEN identical to `holdout-d10-2k`, checked
+with `strings | sort -u | comm`):
+
+| scored against | off | 8 candidates | difference |
+|---|---|---|---|
+| depth 10 | 1.4716 | 1.5065 | **+0.0349** (0.90× the 0.0389 spread) |
+| depth 1 | 1.7381 | 1.7392 | **+0.0011** (0.03×) |
+
+**Verdict: answers the teacher question, and the answer is that the penalty was
+never about chess.** Against a myopic teacher the lookahead costs nothing at all,
+while its advantages survive both teachers: against depth 10, top-1 +0.0375
+(0.4100 → 0.4475) and overlap +0.0164 (0.2184 → 0.2348); against depth 1, top-1
++0.0470 (0.3345 → 0.3815) and overlap +0.0240 (0.1924 → 0.2164). What one ply of
+the model's own value produces is *disagreement with search*, and the depth-10
+holdout is the only one of the two that can see it.
+
+### 2. The candidate set was the constraint
+
+**Verdict: answers it.** Widening the candidates from the prior's top eight to
+every legal move turns a 0.0349-nat loss into a **0.2097-nat gain** at the same
+48,000 samples — 5.4× the spread, and 0.2446 better than the eight-candidate arm
+for the same number of children per position. The top-8 rule could only ever
+re-rank the prior it was given, so it was confirming itself; given every legal
+move, one ply of the model's own value is the best result this line has produced.
+
+### 3. Depth without breadth does nothing
+
+**Verdict: answers the plies question, negatively.** Two plies at eight
+candidates lands at 1.4775 — **+0.0059, 0.15× the spread**, indistinguishable
+from no lookahead at all — and 0.2156 *worse* than spending the same 64 children
+on breadth instead of depth (`one-ply-all`). Deeper search over a narrow
+candidate set is not a substitute for wide search over a shallow one here; the
+gain in measurement 2 came from breadth, not from the extra ply.
+
+### What this does not settle
+
+- One arm per configuration, unseeded initialisation, so `one-ply-all`'s −0.2097
+  has no within-configuration spread of its own; it is 5.4× the 0.0389 measured
+  at 792k, and the next step is a second all-candidates arm rather than a claim.
+- The two-ply arm uses 8 candidates at *both* levels. Two plies over all legal
+  moves is unmeasured, and it is the combination measurement 2 says is worth
+  trying (64 × 64 children, about 16× this arm's cost per step).
+- Breadth is not free: `one-ply-all` ran at 2.15 s/step of its own, from artifact
+  timestamps, because each step encodes 64 children per position instead of none.
+  No cross-arm clock comparison is made, and no ratio is claimed.

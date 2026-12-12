@@ -127,6 +127,7 @@ mod tests {
             n_heads: 2,
             d_ff: 32,
             lookahead: None,
+            plies: 1,
         }
     }
 

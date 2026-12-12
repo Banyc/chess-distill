@@ -1,0 +1,24 @@
+command:    /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill train-gpu \
+              --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/corpus-72k \
+              --model-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/one-ply-all/model.toml \
+              --train-config /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/docs/runs/one-ply-all/train.toml \
+              --out /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-all
+eval:       /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d10-2k --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-all/final
+            /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/target/release/chess-distill eval-gpu --data /var/mnt/ubuntu/home/banyc/code/chess-distill/data/holdout-d8-2k  --checkpoint /var/mnt/ubuntu/home/banyc/code/chess-distill-planes/checkpoints/one-ply-all/final
+device:     Device<Cube(Wgpu(WgpuDevice { kind: IntegratedGpu(0), backend: Vulkan }))>
+exclusive:  this arm held the device alone. The user's 792k-recipe-2880k (PID 4112318, started 22:33:56)
+            ended at 04:13:20 - the timestamp of its final checkpoint - seven hours before this arm began,
+            and no chess-distill process was running while it trained or while its evals ran.
+candidates: 64, which the implementation caps at min(64, |L|): every legal move was a candidate in
+            essentially every position, which is the goal's own wording. A position with more than 64
+            legal moves would be capped at 64; how many such positions this corpus holds was not
+            counted. plies is absent from model.toml, so it is 1.
+clock:      step-0000500 12:02:33 -> step-0001000 12:20:29 = 500 steps in 17m56s, 2.15 s/step; final
+            12:33:15. This is the arm's own rate from artifact timestamps; no cross-arm clock
+            comparison is made anywhere in this record.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 813829
+reading:    KL 1.2619 against the no-lookahead baseline's 1.4716 at the same budget: -0.2097 nats, 5.4x
+            the 0.0389 spread, and 0.2446 better than the 8-candidate arm (1.5065). Widening the
+            candidate set is what the one-ply rule needed; the top-8 version was confirming the prior it
+            was given.
