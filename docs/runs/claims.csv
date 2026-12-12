@@ -18,3 +18,5 @@ facts,eight one-ply planes at 48k samples,1.4537,1.6765
 lookahead,one ply over every legal move at 48k samples,1.2619,1.4716
 lookahead,search removed from the 64-candidate arm,1.5976,1.4716
 recipe,batch 128 and no weight decay at 2880k samples,1.3664,1.1672
+attention,pair bias at 48k samples,1.4744,1.4635
+attention,tied loop at 48k samples,1.4887,1.4635

@@ -1,0 +1,19 @@
+command:    chess-distill train-gpu --data ../chess-distill/data/corpus-72k \
+              --model-config configs/model/default.toml \
+              --train-config docs/runs/72k-single-48k-plain/train.toml \
+              --out checkpoints/72k-single-48k-plain --model plain
+eval:       chess-distill eval --data ../chess-distill/data/holdout-d10-2k \
+              --checkpoint checkpoints/72k-single-48k-plain/final --device cpu
+data:       this workspace has no data/ or checkpoints/ of its own, both being ignored, so the shards
+            were read from the default checkout and the checkpoints written here, then moved there.
+device:     burn's Vulkan backend on the integrated GPU; the train config's device field names it.
+shared:     the device was NOT exclusive: a 792k 34-plane cycle (PID 585107) was alive when this arm
+            started and exited during the set, so no clock below is a measurement.
+clock:      6m00s for 1,500 steps = 0.240 s/step, shared.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 813829
+note:       the control for the bias and loop arms: the same recipe, the same path and the same budget,
+            with `--model plain`. One seed, and burn draws the initialisation per run, so this is one
+            arm and not a spread; the 48,000-sample spread has never been measured anywhere here.
+variant:    final/model.toml records `variant = "plain"`, so the checkpoint names the graph it was built
+            for and eval refuses a --model that names another.

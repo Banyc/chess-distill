@@ -571,7 +571,7 @@ chess-distill plot --scaling docs/runs/ladder.csv --corpus 72000 \
 
 # one claim figure per row group of claims.csv
 for claim in capacity depth encoding merge fixed-budget confound repetition \
-    seeds knee facts lookahead recipe; do
+    seeds knee facts lookahead recipe attention; do
     chess-distill plot --compare docs/runs/claims.csv --figure "$claim" \
         --out "docs/runs/figures/fig-claim-$claim.svg"
 done
