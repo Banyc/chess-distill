@@ -33,8 +33,14 @@ data, and the loss and play cannot select an illegal index.
 
 ## The input planes
 
-34 planes of 64 values, indexed `plane · 64 + square` with `a1 = 0` and
-`h8 = 63`:
+Two encodings are written, and they are nested. `placement` carries the pieces
+and the state the rules read with them — 26 planes. `facts` adds one ply of what
+is already true of those pieces — 34. A checkpoint records which one its weights
+were built for in its `model.toml`; when the file predates the key the loader
+reads it off the embedding's width, because the weights are what a graph has to
+match.
+
+Planes of 64 values, indexed `plane · 64 + square` with `a1 = 0` and `h8 = 63`:
 
 | planes | content |
 |--------|---------|
@@ -55,7 +61,8 @@ The encoding is lossless apart from the capped clock, and the first layer learns
 what to make of it. Piece planes are one-hot so that a piece's colour and role
 are never conflated by a magnitude.
 
-Planes 26–33 are one-ply facts about the same position: what attacks what, where
+The last eight planes, written only by `facts`, are one-ply facts about the same
+position: what attacks what, where
 the side to move can go, which of its pieces are attacked, which of the
 opponent's are, and the material count. They add nothing a search could not
 recover from the placement planes — they are there because a four-layer net
@@ -67,9 +74,9 @@ holdout KL from 1.6765 to 1.4537 and the value error from 0.6949 to 0.1472
 ## The network
 
 ```
-planes [B, 34, 64]
-  transpose                       → [B, 64, 34]
-  dense(34 → d_model) per square  → [B, 64, d_model]
+planes [B, planes, 64]
+  transpose                       → [B, 64, planes]
+  dense(planes → d_model) per square → [B, 64, d_model]
   + 2-D square encoding [64, d_model]          (fixed, no parameters)
 
 for each of n_layers:

@@ -10,7 +10,7 @@ use burn::tensor::{Device, Gradients, Tensor, TensorData, activation};
 use candle_core::Device as CandleDevice;
 
 use crate::data::Batcher;
-use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+use crate::encode::planes::BOARD_SQUARES;
 use crate::model::ModelConfig;
 use crate::train::TrainConfig;
 use crate::train::loss::teacher_entropy;
@@ -257,7 +257,7 @@ pub fn train(
         eps: 1e-8,
         weight_decay: config.weight_decay,
     };
-    let mut batcher = Batcher::new(data_dir)?;
+    let mut batcher = Batcher::new(data_dir, net.encoding())?;
     let mut metrics = MetricsWriter::create(out_dir)?;
     eprintln!("writing {}", metrics.path().display());
 
@@ -277,7 +277,7 @@ pub fn train(
         let planes = Tensor::<3>::from_data(
             TensorData::new(
                 batch.planes.flatten_all()?.to_vec1::<f32>()?,
-                [count, NUM_PLANES, BOARD_SQUARES],
+                [count, net.encoding().planes(), BOARD_SQUARES],
             ),
             &device,
         );
@@ -353,6 +353,7 @@ mod tests {
             lookahead: None,
             plies: 1,
             variant: ModelVariant::Plain,
+            encoding: None,
         };
         let net = Net::init(config, &device).unwrap();
         let dir = std::env::temp_dir().join(format!("chess-distill-resume-{}", std::process::id()));

@@ -8,7 +8,7 @@ use crate::board::Position;
 use crate::board::mv::index as move_index;
 use crate::board::position::{from_fen, legal_moves};
 use crate::encode::encode;
-use crate::encode::planes::{BOARD_SQUARES, ENCODED_SIZE, NUM_PLANES};
+use crate::encode::planes::{BOARD_SQUARES, Encoding};
 use crate::teacher::{TeacherParams, distribution, value_target};
 
 use super::shard::ShardRecord;
@@ -17,7 +17,7 @@ use super::shard::ShardRecord;
 /// sparse teacher distribution.
 #[derive(Debug, Clone)]
 pub struct Sample {
-    /// Position planes, flattened as `NUM_PLANES × 64`.
+    /// Position planes, flattened as `planes × 64`.
     pub planes: Vec<f32>,
     /// The position itself, kept so one ply of lookahead can play the moves the
     /// policy favours and score the children.
@@ -36,7 +36,11 @@ impl Sample {
     ///
     /// Returns `None` for a position with no legal move: a finished game has no
     /// move to distil.
-    pub fn from_record(record: &ShardRecord, params: &TeacherParams) -> Result<Option<Self>> {
+    pub fn from_record(
+        record: &ShardRecord,
+        params: &TeacherParams,
+        encoding: Encoding,
+    ) -> Result<Option<Self>> {
         let position = from_fen(&record.fen)?;
         let legals = legal_moves(&position);
         if legals.is_empty() {
@@ -63,7 +67,7 @@ impl Sample {
             .map(|(_, score)| *score)
             .context("record has no scored move")?;
         Ok(Some(Self {
-            planes: encode(&position),
+            planes: encode(&position, encoding),
             position,
             legal,
             target,
@@ -102,20 +106,21 @@ impl Batch {
 }
 
 /// Stacks samples into one planes tensor plus per-position rows.
-pub fn collate(samples: &[Sample], device: &Device) -> Result<Batch> {
+pub fn collate(samples: &[Sample], encoding: Encoding, device: &Device) -> Result<Batch> {
     if samples.is_empty() {
         bail!("cannot collate an empty batch");
     }
-    let mut planes = Vec::with_capacity(samples.len() * ENCODED_SIZE);
+    let size = encoding.encoded_size();
+    let mut planes = Vec::with_capacity(samples.len() * size);
     let mut legal = Vec::with_capacity(samples.len());
     let mut target = Vec::with_capacity(samples.len());
     let mut value = Vec::with_capacity(samples.len());
     let mut positions = Vec::with_capacity(samples.len());
 
     for sample in samples {
-        if sample.planes.len() != ENCODED_SIZE {
+        if sample.planes.len() != size {
             bail!(
-                "sample has {} plane values, expected {ENCODED_SIZE}",
+                "sample has {} plane values, expected {size}",
                 sample.planes.len()
             );
         }
@@ -136,8 +141,12 @@ pub fn collate(samples: &[Sample], device: &Device) -> Result<Batch> {
     }
 
     Ok(Batch {
-        planes: Tensor::from_vec(planes, (samples.len(), NUM_PLANES, BOARD_SQUARES), device)
-            .context("planes tensor")?,
+        planes: Tensor::from_vec(
+            planes,
+            (samples.len(), encoding.planes(), BOARD_SQUARES),
+            device,
+        )
+        .context("planes tensor")?,
         legal,
         target,
         value,
@@ -163,10 +172,10 @@ mod tests {
             fen: "4k3/8/8/8/8/8/8/4K3 w - - 0 1".to_string(),
             moves,
         };
-        let sample = Sample::from_record(&record, &TeacherParams::default())
+        let sample = Sample::from_record(&record, &TeacherParams::default(), Encoding::Facts)
             .unwrap()
             .unwrap();
-        assert_eq!(sample.planes.len(), ENCODED_SIZE);
+        assert_eq!(sample.planes.len(), Encoding::Facts.encoded_size());
         assert_eq!(sample.legal.len(), legals.len());
         let total: f32 = sample.target.iter().map(|(_, p)| p).sum();
         assert!((total - 1.0).abs() < 1e-6);
@@ -178,7 +187,7 @@ mod tests {
             fen: "4k3/8/8/8/8/8/8/4K3 w - - 0 1".to_string(),
             moves: vec![(0, Score::Cp(10))],
         };
-        assert!(Sample::from_record(&record, &TeacherParams::default()).is_err());
+        assert!(Sample::from_record(&record, &TeacherParams::default(), Encoding::Facts).is_err());
     }
 
     #[test]
@@ -190,12 +199,15 @@ mod tests {
                 Score::Cp(20),
             )],
         };
-        let sample = Sample::from_record(&record, &TeacherParams::default())
+        let sample = Sample::from_record(&record, &TeacherParams::default(), Encoding::Facts)
             .unwrap()
             .unwrap();
-        let batch = collate(&[sample], &Device::Cpu).unwrap();
+        let batch = collate(&[sample], Encoding::Facts, &Device::Cpu).unwrap();
         assert_eq!(batch.len(), 1);
-        assert_eq!(batch.planes.dims(), &[1, NUM_PLANES, BOARD_SQUARES]);
+        assert_eq!(
+            batch.planes.dims(),
+            &[1, Encoding::Facts.planes(), BOARD_SQUARES]
+        );
         assert_eq!(batch.legal[0].len(), 20);
         assert_eq!(batch.target[0].len(), 20);
         assert_eq!(batch.target[0].iter().filter(|p| **p > 0.0).count(), 1);

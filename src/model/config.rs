@@ -5,6 +5,8 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::encode::planes::Encoding;
+
 /// Which attention architecture the weights were built for.
 ///
 /// The variant belongs to the shape rather than to the run: a checkpoint
@@ -106,6 +108,11 @@ pub struct ModelConfig {
     /// `model.toml` written before the key behaves as it did.
     #[serde(default = "ModelVariant::plain")]
     pub variant: ModelVariant,
+    /// Input planes the weights were built for. Omitted means the file predates
+    /// the key: a loader then reads the encoding off the embedding's width, so a
+    /// checkpoint names its own planes either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<Encoding>,
 }
 
 fn one_ply() -> usize {
@@ -139,6 +146,30 @@ impl ModelConfig {
         self.d_model / self.n_heads
     }
 
+    /// The encoding a fresh model builds.
+    ///
+    /// A config file that predates the key gets the encoding HEAD writes, which
+    /// is what every run since the fork was trained with; a file that names one
+    /// gets that one.
+    pub fn buildable_encoding(&self) -> Encoding {
+        self.encoding.unwrap_or(Encoding::Facts)
+    }
+
+    /// Fills in the encoding the weights carry when the file predates the key,
+    /// and refuses a file that disagrees with its own weights.
+    pub fn resolve_encoding(&mut self, recorded: Encoding) -> Result<()> {
+        match self.encoding {
+            None => {
+                self.encoding = Some(recorded);
+                Ok(())
+            }
+            Some(named) if named == recorded => Ok(()),
+            Some(named) => bail!(
+                "the model config records encoding `{named}` but the weights carry `{recorded}`"
+            ),
+        }
+    }
+
     /// Reads a TOML file.
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
@@ -170,6 +201,7 @@ mod tests {
             lookahead: None,
             plies: 1,
             variant: ModelVariant::Plain,
+            encoding: None,
         }
     }
 

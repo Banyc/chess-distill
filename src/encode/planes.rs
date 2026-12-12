@@ -28,15 +28,103 @@
 //! that is the point — a four-layer net reading placement alone has to
 //! recompute them in its first attention layer, and the runs say it does not
 //! fully.
+//!
+//! The two are separate encodings, [`Encoding::Placement`] and
+//! [`Encoding::Facts`], and they are nested: the first 26 planes of a facts
+//! encoding are the placement encoding exactly.
 
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 use shakmaty::{Bitboard, CastlingSide, Color, Position as _, Role, Square};
 
 use crate::board::Position;
 
-/// Total number of planes.
-pub const NUM_PLANES: usize = 34;
 /// Squares on the board.
 pub const BOARD_SQUARES: usize = 64;
+/// Planes the placement encoding writes.
+pub const PLACEMENT_PLANES: usize = 26;
+/// Planes the facts encoding writes.
+pub const ALL_PLANES: usize = 34;
+
+/// Which planes the encoder writes.
+///
+/// The encodings are nested: a facts encoding's first [`PLACEMENT_PLANES`]
+/// planes are the placement encoding exactly, which is what makes a checkpoint
+/// readable for the planes its weights were built for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Encoding {
+    /// Where the pieces are, and the state the rules read with them: side to
+    /// move, castling rights, en passant file, halfmove clock.
+    Placement,
+    /// Placement plus one ply of what is already true of those pieces: attacks
+    /// by each side and by each side's pawns, mobility, threats, material.
+    Facts,
+}
+
+impl Encoding {
+    /// Both encodings, so the names and the parser cannot drift.
+    pub const ALL: [Self; 2] = [Self::Placement, Self::Facts];
+
+    /// The name `--encoding` spells, and the name `model.toml` stores.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Placement => "placement",
+            Self::Facts => "facts",
+        }
+    }
+
+    /// Reads the name `--encoding` spells.
+    pub fn named(name: &str) -> Result<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|encoding| encoding.name() == name)
+            .with_context(|| {
+                format!(
+                    "unknown encoding `{name}`: expected one of {:?}",
+                    Self::ALL.map(Self::name)
+                )
+            })
+    }
+
+    /// Planes written, which is the width of the embedding.
+    pub const fn planes(self) -> usize {
+        match self {
+            Self::Placement => PLACEMENT_PLANES,
+            Self::Facts => ALL_PLANES,
+        }
+    }
+
+    /// Whether the one-ply facts are written.
+    pub const fn has_facts(self) -> bool {
+        matches!(self, Self::Facts)
+    }
+
+    /// Values in an encoded position.
+    pub const fn encoded_size(self) -> usize {
+        self.planes() * BOARD_SQUARES
+    }
+
+    /// The encoding that writes exactly `planes` planes.
+    pub fn from_planes(planes: usize) -> Result<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|encoding| encoding.planes() == planes)
+            .with_context(|| {
+                format!(
+                    "no encoding writes {planes} planes; the encodings write {:?}",
+                    Self::ALL.map(Self::planes)
+                )
+            })
+    }
+}
+
+impl std::fmt::Display for Encoding {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.name())
+    }
+}
+
 /// Plane of the side-to-move bit.
 pub const PLANE_TURN: usize = 12;
 /// First castling-rights plane.
@@ -61,25 +149,24 @@ pub const PLANE_DANGER: usize = 31;
 pub const PLANE_OPPORTUNITY: usize = 32;
 /// Plane of the material balance.
 pub const PLANE_MATERIAL: usize = 33;
-/// Values in an encoded position.
-pub const ENCODED_SIZE: usize = NUM_PLANES * BOARD_SQUARES;
 
 /// Most legal moves one square can offer: a queen in the open.
 const MOBILITY_MAX: f32 = 27.0;
 
-/// Encodes `pos` into a fresh `NUM_PLANES × 64` buffer.
-pub fn encode(pos: &Position) -> Vec<f32> {
-    let mut out = vec![0.0; ENCODED_SIZE];
-    encode_into(pos, &mut out);
+/// Encodes `pos` into a fresh buffer sized for `encoding`.
+pub fn encode(pos: &Position, encoding: Encoding) -> Vec<f32> {
+    let mut out = vec![0.0; encoding.encoded_size()];
+    encode_into(pos, &mut out, encoding);
     out
 }
 
-/// Encodes `pos` into `out`, which must hold [`ENCODED_SIZE`] values.
-pub fn encode_into(pos: &Position, out: &mut [f32]) {
+/// Encodes `pos` into `out`, which must hold [`Encoding::encoded_size`] values.
+pub fn encode_into(pos: &Position, out: &mut [f32], encoding: Encoding) {
     assert_eq!(
         out.len(),
-        ENCODED_SIZE,
-        "planes buffer has the wrong length"
+        encoding.encoded_size(),
+        "a `{encoding}` position holds {} values",
+        encoding.encoded_size()
     );
     out.fill(0.0);
 
@@ -121,44 +208,47 @@ pub fn encode_into(pos: &Position, out: &mut [f32]) {
     out[PLANE_HALFMOVE * BOARD_SQUARES..(PLANE_HALFMOVE + 1) * BOARD_SQUARES].fill(halfmove);
 
     // ---- one-ply facts, 26–33: what attacks what, and where one can go ----
-    let white_attacks = attacked_by(board, Color::White, None);
-    let black_attacks = attacked_by(board, Color::Black, None);
-    mark(out, PLANE_ATTACKS_WHITE, white_attacks);
-    mark(out, PLANE_ATTACKS_BLACK, black_attacks);
-    mark(
-        out,
-        PLANE_PAWN_ATTACKS_WHITE,
-        attacked_by(board, Color::White, Some(Role::Pawn)),
-    );
-    mark(
-        out,
-        PLANE_PAWN_ATTACKS_BLACK,
-        attacked_by(board, Color::Black, Some(Role::Pawn)),
-    );
+    if encoding.has_facts() {
+        let white_attacks = attacked_by(board, Color::White, None);
+        let black_attacks = attacked_by(board, Color::Black, None);
+        mark(out, PLANE_ATTACKS_WHITE, white_attacks);
+        mark(out, PLANE_ATTACKS_BLACK, black_attacks);
+        mark(
+            out,
+            PLANE_PAWN_ATTACKS_WHITE,
+            attacked_by(board, Color::White, Some(Role::Pawn)),
+        );
+        mark(
+            out,
+            PLANE_PAWN_ATTACKS_BLACK,
+            attacked_by(board, Color::Black, Some(Role::Pawn)),
+        );
 
-    let mut mobility = [0u16; BOARD_SQUARES];
-    for mv in crate::board::position::legal_moves(pos) {
-        if let Some(from) = mv.from() {
-            mobility[u32::from(from) as usize] += 1;
+        let mut mobility = [0u16; BOARD_SQUARES];
+        for mv in crate::board::position::legal_moves(pos) {
+            if let Some(from) = mv.from() {
+                mobility[u32::from(from) as usize] += 1;
+            }
         }
-    }
-    for (square, count) in mobility.iter().enumerate() {
-        out[PLANE_MOBILITY * BOARD_SQUARES + square] = (*count as f32 / MOBILITY_MAX).min(1.0);
-    }
+        for (square, count) in mobility.iter().enumerate() {
+            out[PLANE_MOBILITY * BOARD_SQUARES + square] = (*count as f32 / MOBILITY_MAX).min(1.0);
+        }
 
-    let turn = pos.turn();
-    let (mine, theirs) = (board.by_color(turn), board.by_color(!turn));
-    let (attacked_by_me, attacked_by_them) = if turn == Color::White {
-        (white_attacks, black_attacks)
-    } else {
-        (black_attacks, white_attacks)
-    };
-    mark(out, PLANE_DANGER, mine & attacked_by_them);
-    mark(out, PLANE_OPPORTUNITY, theirs & attacked_by_me);
+        let turn = pos.turn();
+        let (mine, theirs) = (board.by_color(turn), board.by_color(!turn));
+        let (attacked_by_me, attacked_by_them) = if turn == Color::White {
+            (white_attacks, black_attacks)
+        } else {
+            (black_attacks, white_attacks)
+        };
+        mark(out, PLANE_DANGER, mine & attacked_by_them);
+        mark(out, PLANE_OPPORTUNITY, theirs & attacked_by_me);
 
-    let balance = ((material(board, Color::White) - material(board, Color::Black)) as f32 / 10.0)
-        .clamp(-1.0, 1.0);
-    out[PLANE_MATERIAL * BOARD_SQUARES..(PLANE_MATERIAL + 1) * BOARD_SQUARES].fill(balance);
+        let balance = ((material(board, Color::White) - material(board, Color::Black)) as f32
+            / 10.0)
+            .clamp(-1.0, 1.0);
+        out[PLANE_MATERIAL * BOARD_SQUARES..(PLANE_MATERIAL + 1) * BOARD_SQUARES].fill(balance);
+    }
 }
 
 /// Squares attacked by the pieces of `color`, optionally restricted to one role.
@@ -230,7 +320,7 @@ mod tests {
 
     #[test]
     fn startpos_planes_are_piece_planes_only() {
-        let planes = encode(&startpos());
+        let planes = encode(&startpos(), Encoding::Facts);
 
         // h1 rook.
         assert_eq!(planes[3 * 64 + 7], 1.0, "h1 is a white rook");
@@ -269,7 +359,7 @@ mod tests {
             ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", 3),
             ("4k3/8/8/6Pp/8/8/8/4K3 w - h6 0 2", 7),
         ] {
-            let planes = encode(&from_fen(fen).unwrap());
+            let planes = encode(&from_fen(fen).unwrap(), Encoding::Facts);
             for f in 0..8 {
                 let plane = PLANE_EP + f;
                 let value = planes[plane * 64];
@@ -282,7 +372,7 @@ mod tests {
     fn black_to_move_clears_the_turn_plane() {
         let pos = from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1").unwrap();
         assert!(
-            encode(&pos)[PLANE_TURN * 64..(PLANE_TURN + 1) * 64]
+            encode(&pos, Encoding::Facts)[PLANE_TURN * 64..(PLANE_TURN + 1) * 64]
                 .iter()
                 .all(|v| *v == 0.0)
         );
@@ -291,14 +381,14 @@ mod tests {
     #[test]
     fn halfmove_clock_is_normalized() {
         let pos = from_fen("8/8/8/8/8/8/8/K6k b - - 55 100").unwrap();
-        let planes = encode(&pos);
+        let planes = encode(&pos, Encoding::Facts);
         let value = planes[PLANE_HALFMOVE * 64];
         assert!((value - 0.55).abs() < 1e-6, "halfmove plane is {value}");
     }
 
     #[test]
     fn startpos_attacks_and_material() {
-        let planes = encode(&startpos());
+        let planes = encode(&startpos(), Encoding::Facts);
         // a2 (8) attacks b3 (17); b2 (9) attacks a3 (16) and c3 (18).
         for square in [16, 17, 18] {
             assert_eq!(
@@ -330,7 +420,10 @@ mod tests {
     fn opportunity_marks_the_enemy_piece_i_attack() {
         // White queen e4 (28) attacks the black knight on d5 (35); the knight
         // does not attack e4.
-        let planes = encode(&from_fen("7k/8/8/3n4/4Q3/8/8/K7 w - - 0 1").unwrap());
+        let planes = encode(
+            &from_fen("7k/8/8/3n4/4Q3/8/8/K7 w - - 0 1").unwrap(),
+            Encoding::Facts,
+        );
         assert_eq!(planes[PLANE_OPPORTUNITY * 64 + 35], 1.0, "d5 is attacked");
         assert!(
             planes[PLANE_DANGER * 64..(PLANE_DANGER + 1) * 64]
@@ -344,11 +437,43 @@ mod tests {
 
     #[test]
     fn mobility_counts_only_the_side_to_move() {
-        let planes = encode(&from_fen("8/8/8/8/8/8/8/K6k w - - 0 1").unwrap());
+        let planes = encode(
+            &from_fen("8/8/8/8/8/8/8/K6k w - - 0 1").unwrap(),
+            Encoding::Facts,
+        );
         // The a1 king has a2, b1, b2.
         let value = planes[PLANE_MOBILITY * 64];
         assert!((value - 3.0 / 27.0).abs() < 1e-6, "mobility {value}");
         // h1 is the opponent's king, so it contributes nothing.
         assert_eq!(planes[PLANE_MOBILITY * 64 + 7], 0.0);
+    }
+
+    #[test]
+    fn the_placement_encoding_is_the_facts_encoding_without_the_facts() {
+        let pos = from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+            .unwrap();
+        let placement = encode(&pos, Encoding::Placement);
+        let facts = encode(&pos, Encoding::Facts);
+        assert_eq!(placement.len(), PLACEMENT_PLANES * BOARD_SQUARES);
+        assert_eq!(facts.len(), ALL_PLANES * BOARD_SQUARES);
+        assert_eq!(&facts[..placement.len()], placement.as_slice());
+    }
+
+    #[test]
+    fn every_encoding_names_parses_and_sizes_itself() {
+        let pos = from_fen("8/8/8/8/8/8/8/K6k w - - 0 1").unwrap();
+        for encoding in Encoding::ALL {
+            assert_eq!(Encoding::named(encoding.name()).unwrap(), encoding);
+            assert_eq!(Encoding::from_planes(encoding.planes()).unwrap(), encoding);
+            assert_eq!(encoding.encoded_size(), encoding.planes() * BOARD_SQUARES);
+            assert_eq!(encode(&pos, encoding).len(), encoding.encoded_size());
+        }
+        assert!(Encoding::from_planes(30).is_err());
+        for wrong in ["Placement", "facts ", ""] {
+            let error = Encoding::named(wrong).unwrap_err().to_string();
+            for encoding in Encoding::ALL {
+                assert!(error.contains(encoding.name()), "{error}");
+            }
+        }
     }
 }

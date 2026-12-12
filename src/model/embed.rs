@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 use candle_core::{Device, Tensor, Var};
 
-use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+use crate::encode::planes::{BOARD_SQUARES, Encoding};
 
 use super::config::ModelConfig;
 use super::dense::Dense;
@@ -19,35 +19,38 @@ pub struct Embedding {
     projection: Dense,
     position: Tensor,
     d_model: usize,
+    planes: usize,
 }
 
 impl Embedding {
     /// Creates the projection and the 64 square encodings.
-    pub fn new(config: &ModelConfig, device: &Device) -> Result<Self> {
+    pub fn new(config: &ModelConfig, encoding: Encoding, device: &Device) -> Result<Self> {
         Ok(Self {
-            projection: Dense::new(NUM_PLANES, config.d_model, device)?,
+            projection: Dense::new(encoding.planes(), config.d_model, device)?,
             position: Tensor::from_vec(
                 square_encoding(config.d_model),
                 (BOARD_SQUARES, config.d_model),
                 device,
             )?,
             d_model: config.d_model,
+            planes: encoding.planes(),
         })
     }
 
-    /// Maps `[batch, NUM_PLANES, 64]` to `[batch, 64, d_model]`.
+    /// Maps `[batch, planes, 64]` to `[batch, 64, d_model]`.
     pub fn forward(&self, planes: &Tensor) -> Result<Tensor> {
         let (batch, plane_count, squares) = planes.dims3()?;
-        if plane_count != NUM_PLANES || squares != BOARD_SQUARES {
+        if plane_count != self.planes || squares != BOARD_SQUARES {
             bail!(
-                "expected planes [{batch}, {NUM_PLANES}, {BOARD_SQUARES}], got {:?}",
+                "expected planes [{batch}, {}, {BOARD_SQUARES}], got {:?}",
+                self.planes,
                 planes.dims()
             );
         }
         let xs = planes
             .transpose(1, 2)?
             .contiguous()?
-            .reshape((batch * BOARD_SQUARES, NUM_PLANES))?;
+            .reshape((batch * BOARD_SQUARES, self.planes))?;
         let xs = self
             .projection
             .forward(&xs)?

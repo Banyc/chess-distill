@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use chess_distill::data::GenerateConfig;
+use chess_distill::encode::planes::Encoding;
 use chess_distill::model::{CONFIG_FILE, ModelConfig, ModelVariant};
 use chess_distill::teacher::TeacherParams;
 use chess_distill::train::{self, TrainConfig, metrics};
@@ -108,6 +109,10 @@ struct TrainArgs {
     /// Architecture variant; the model config may not name a different one.
     #[arg(long)]
     model: Option<String>,
+    /// Input planes: `placement` or `facts`; the model config may not name a
+    /// different one.
+    #[arg(long)]
+    encoding: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -140,6 +145,9 @@ struct EvalArgs {
     /// Architecture variant; must agree with the checkpoint's recorded one.
     #[arg(long)]
     model: Option<String>,
+    /// Input planes; must agree with the checkpoint's weights.
+    #[arg(long)]
+    encoding: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -179,6 +187,10 @@ struct TrainGpuArgs {
     /// Architecture variant; the model config may not name a different one.
     #[arg(long)]
     model: Option<String>,
+    /// Input planes: `placement` or `facts`; the model config may not name a
+    /// different one.
+    #[arg(long)]
+    encoding: Option<String>,
 }
 
 #[cfg(feature = "gpu")]
@@ -196,6 +208,9 @@ struct EvalGpuArgs {
     /// Architecture variant; must agree with the checkpoint's recorded one.
     #[arg(long)]
     model: Option<String>,
+    /// Input planes; must agree with the checkpoint's weights.
+    #[arg(long)]
+    encoding: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -213,6 +228,9 @@ struct PlayArgs {
     /// Architecture variant; must agree with the checkpoint's recorded one.
     #[arg(long)]
     model: Option<String>,
+    /// Input planes; must agree with the checkpoint's weights.
+    #[arg(long)]
+    encoding: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -247,6 +265,9 @@ struct MatchArgs {
     /// Architecture variant; must agree with the checkpoint's recorded one.
     #[arg(long)]
     model: Option<String>,
+    /// Input planes; must agree with the checkpoint's weights.
+    #[arg(long)]
+    encoding: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -409,6 +430,40 @@ fn require_variant(checkpoint: &std::path::Path, requested: Option<&str>) -> Res
     Ok(())
 }
 
+/// The planes a training run builds: the model config's, unless `--encoding`
+/// names one, and the two may not disagree.
+fn select_encoding(recorded: Option<Encoding>, requested: Option<&str>) -> Result<Encoding> {
+    let Some(name) = requested else {
+        return Ok(recorded.unwrap_or(Encoding::Facts));
+    };
+    let named = Encoding::named(name)?;
+    if let Some(recorded) = recorded
+        && recorded != named
+    {
+        bail!(
+            "the model config records encoding `{recorded}` but `--encoding {name}` asks \
+             for `{named}`; name the encoding in one place"
+        );
+    }
+    Ok(named)
+}
+
+/// Refuses an `--encoding` whose planes the checkpoint's weights do not carry.
+fn require_encoding(checkpoint: &std::path::Path, requested: Option<&str>) -> Result<()> {
+    let Some(name) = requested else {
+        return Ok(());
+    };
+    let named = Encoding::named(name)?;
+    let recorded = chess_distill::model::weights_encoding(checkpoint)?;
+    if recorded != named {
+        bail!(
+            "`--encoding {name}` names `{named}`, but checkpoint `{}` carries `{recorded}`",
+            checkpoint.display()
+        );
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Generate(args) => chess_distill::data::generate(&GenerateConfig {
@@ -431,6 +486,10 @@ fn main() -> Result<()> {
         Command::Train(args) => {
             let mut model_config = ModelConfig::load(&args.model_config)?;
             model_config.variant = select_variant(model_config.variant, args.model.as_deref())?;
+            model_config.encoding = Some(select_encoding(
+                model_config.encoding,
+                args.encoding.as_deref(),
+            )?);
             let train_config = TrainConfig::load(&args.train_config)?;
             train::train(
                 &args.data,
@@ -447,6 +506,7 @@ fn main() -> Result<()> {
         }
         Command::Eval(args) => {
             require_variant(&args.checkpoint, args.model.as_deref())?;
+            require_encoding(&args.checkpoint, args.encoding.as_deref())?;
             let summary =
                 train::evaluate(&args.data, &args.checkpoint, args.batch_size, &args.device)?;
             println!("{}", summary.line());
@@ -476,6 +536,10 @@ fn main() -> Result<()> {
         Command::TrainGpu(args) => {
             let mut model_config = ModelConfig::load(&args.model_config)?;
             model_config.variant = select_variant(model_config.variant, args.model.as_deref())?;
+            model_config.encoding = Some(select_encoding(
+                model_config.encoding,
+                args.encoding.as_deref(),
+            )?);
             let train_config = TrainConfig::load(&args.train_config)?;
             chess_distill::gpu::train::train(
                 &args.data,
@@ -488,6 +552,7 @@ fn main() -> Result<()> {
         #[cfg(feature = "gpu")]
         Command::EvalGpu(args) => {
             require_variant(&args.checkpoint, args.model.as_deref())?;
+            require_encoding(&args.checkpoint, args.encoding.as_deref())?;
             let device = burn::tensor::Device::vulkan(burn::tensor::DeviceKind::IntegratedGpu(0));
             eprintln!("device: {device:?}");
             let net = chess_distill::gpu::Net::load(&args.checkpoint, &device)?;
@@ -497,10 +562,12 @@ fn main() -> Result<()> {
         }
         Command::Play(args) => {
             require_variant(&args.checkpoint, args.model.as_deref())?;
+            require_encoding(&args.checkpoint, args.encoding.as_deref())?;
             play::run_uci(&args.checkpoint, &args.device, args.temperature)
         }
         Command::Match(args) => {
             require_variant(&args.checkpoint, args.model.as_deref())?;
+            require_encoding(&args.checkpoint, args.encoding.as_deref())?;
             let device = chess_distill::parse_device(&args.device)?;
             let net = chess_distill::model::PolicyNet::load(&args.checkpoint, &device)?;
             let mut engine = chess_distill::play::arena::Engine::spawn(

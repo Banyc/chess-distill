@@ -23,6 +23,7 @@ use anyhow::{Context, Result, bail};
 use candle_core::{Device, Tensor, Var, safetensors};
 
 use crate::board::MoveIndex;
+use crate::encode::planes::Encoding;
 
 use embed::Embedding;
 use encoder::Encoder;
@@ -34,10 +35,42 @@ pub const CONFIG_FILE: &str = "model.toml";
 /// Name of the weights file inside a checkpoint directory.
 pub const WEIGHTS_FILE: &str = "model.safetensors";
 
+/// The encoding a checkpoint's weights carry, read off the embedding's width.
+///
+/// The weights are what a graph has to match, so this is the answer even when
+/// the `model.toml` beside them predates the key.
+pub fn weights_encoding(dir: &Path) -> Result<Encoding> {
+    let path = dir.join(WEIGHTS_FILE);
+    let tensors = safetensors::load(&path, &candle_core::Device::Cpu)
+        .with_context(|| format!("reading weights from `{}`", path.display()))?;
+    let embedding = tensors
+        .get("embedding.projection.weight")
+        .with_context(|| {
+            format!(
+                "checkpoint `{}` has no `embedding.projection.weight`",
+                dir.display()
+            )
+        })?;
+    encoding_from_embedding(embedding, dir)
+}
+
+/// The encoding an embedding of `[d_model, planes]` was built for.
+fn encoding_from_embedding(embedding: &Tensor, dir: &Path) -> Result<Encoding> {
+    let width = embedding.dims();
+    if width.len() != 2 {
+        bail!(
+            "checkpoint `{}` has a {width:?} embedding, not [d_model, planes]",
+            dir.display()
+        );
+    }
+    Encoding::from_planes(width[1])
+}
+
 /// Planes in, one logit per legal move out, and one value out.
 #[derive(Debug)]
 pub struct PolicyNet {
     config: ModelConfig,
+    encoding: Encoding,
     embedding: Embedding,
     encoder: Encoder,
     head: PolicyHead,
@@ -54,14 +87,18 @@ pub struct Output {
 }
 
 impl PolicyNet {
-    /// Builds the network with fresh weights.
+    /// Builds the network with fresh weights, recording the encoding it builds.
     pub fn new(config: ModelConfig, device: &Device) -> Result<Self> {
         config.validate()?;
+        let encoding = config.buildable_encoding();
+        let mut config = config;
+        config.encoding = Some(encoding);
         Ok(Self {
-            embedding: Embedding::new(&config, device)?,
+            embedding: Embedding::new(&config, encoding, device)?,
             encoder: Encoder::new(&config, device)?,
             head: PolicyHead::new(&config, device)?,
             value: ValueHead::new(&config, device)?,
+            encoding,
             config,
         })
     }
@@ -71,7 +108,12 @@ impl PolicyNet {
         &self.config
     }
 
-    /// Maps planes `[batch, NUM_PLANES, 64]` to logits `[batch, POLICY_SIZE]`.
+    /// The planes the weights were built for.
+    pub fn encoding(&self) -> Encoding {
+        self.encoding
+    }
+
+    /// Maps planes `[batch, planes, 64]` to logits `[batch, POLICY_SIZE]`.
     ///
     /// Every index, legal or not. `forward_legal` is the path training and play
     /// use; this one is the reference it is checked against.
@@ -130,10 +172,19 @@ impl PolicyNet {
 
     /// Reads a checkpoint written by [`PolicyNet::save`] onto `device`.
     pub fn load(dir: &Path, device: &Device) -> Result<Self> {
-        let config = ModelConfig::load(&dir.join(CONFIG_FILE))?;
+        let mut config = ModelConfig::load(&dir.join(CONFIG_FILE))?;
         let path = dir.join(WEIGHTS_FILE);
         let tensors = safetensors::load(&path, device)
             .with_context(|| format!("reading weights from `{}`", path.display()))?;
+        let embedding = tensors
+            .get("embedding.projection.weight")
+            .with_context(|| {
+                format!(
+                    "checkpoint `{}` has no `embedding.projection.weight`",
+                    dir.display()
+                )
+            })?;
+        config.resolve_encoding(encoding_from_embedding(embedding, dir)?)?;
         let net = Self::new(config, device)?;
         let mut named_vars = net.named_vars();
         let stray = tensors
@@ -159,7 +210,7 @@ impl PolicyNet {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+    use crate::encode::planes::{BOARD_SQUARES, Encoding};
 
     fn tiny() -> ModelConfig {
         ModelConfig {
@@ -170,6 +221,7 @@ mod tests {
             lookahead: None,
             plies: 1,
             variant: ModelVariant::Plain,
+            encoding: None,
         }
     }
 
@@ -178,7 +230,6 @@ mod tests {
         use crate::board::mv::legal_table;
         use crate::board::position::from_fen;
         use crate::encode::encode;
-        use crate::encode::planes::ENCODED_SIZE;
 
         let net = PolicyNet::new(tiny(), &Device::Cpu).unwrap();
         let positions: Vec<_> = [
@@ -198,11 +249,17 @@ mod tests {
                     .collect()
             })
             .collect();
-        let planes: Vec<f32> = positions.iter().flat_map(encode).collect();
-        assert_eq!(planes.len(), positions.len() * ENCODED_SIZE);
+        let planes: Vec<f32> = positions
+            .iter()
+            .flat_map(|pos| encode(pos, Encoding::Facts))
+            .collect();
+        assert_eq!(
+            planes.len(),
+            positions.len() * Encoding::Facts.encoded_size()
+        );
         let planes = Tensor::from_vec(
             planes,
-            (positions.len(), NUM_PLANES, BOARD_SQUARES),
+            (positions.len(), Encoding::Facts.planes(), BOARD_SQUARES),
             &Device::Cpu,
         )
         .unwrap();
@@ -234,7 +291,7 @@ mod tests {
     fn forward_produces_one_logit_per_move_index() {
         let net = PolicyNet::new(tiny(), &Device::Cpu).unwrap();
         let planes = Tensor::zeros(
-            (2, NUM_PLANES, BOARD_SQUARES),
+            (2, Encoding::Facts.planes(), BOARD_SQUARES),
             candle_core::DType::F32,
             &Device::Cpu,
         )
@@ -253,7 +310,7 @@ mod tests {
         assert_eq!(loaded.config(), net.config());
 
         let planes = Tensor::zeros(
-            (1, NUM_PLANES, BOARD_SQUARES),
+            (1, Encoding::Facts.planes(), BOARD_SQUARES),
             candle_core::DType::F32,
             &Device::Cpu,
         )
@@ -301,7 +358,13 @@ mod tests {
     }
 
     fn planes() -> Tensor {
-        Tensor::randn(0f32, 1.0, (2, NUM_PLANES, BOARD_SQUARES), &Device::Cpu).unwrap()
+        Tensor::randn(
+            0f32,
+            1.0,
+            (2, Encoding::Facts.planes(), BOARD_SQUARES),
+            &Device::Cpu,
+        )
+        .unwrap()
     }
 
     fn logits(net: &PolicyNet, planes: &Tensor) -> Vec<f32> {

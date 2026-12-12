@@ -2,3 +2,4 @@ d_model = 192
 n_layers = 5
 n_heads = 12
 d_ff = 768
+encoding = "facts"

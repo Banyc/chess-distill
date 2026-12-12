@@ -54,6 +54,7 @@ mod tests {
             lookahead: None,
             plies: 1,
             variant: ModelVariant::Plain,
+            encoding: None,
         };
         let head = ValueHead::new(&config, &device).unwrap();
         let xs = Tensor::randn(0f32, 1.0, (3, 64, config.d_model), &device).unwrap();

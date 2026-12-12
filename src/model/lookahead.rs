@@ -24,7 +24,7 @@ use crate::board::Position;
 use crate::board::mv::index as move_index;
 use crate::board::position::legal_moves;
 use crate::encode::encode;
-use crate::encode::planes::{BOARD_SQUARES, ENCODED_SIZE, NUM_PLANES};
+use crate::encode::planes::BOARD_SQUARES;
 use shakmaty::Position as _;
 
 use super::Output;
@@ -70,8 +70,12 @@ impl PolicyNet {
             self.candidates(&policy, legal, positions, candidates)?;
         let count = picks.len();
         let device = planes.device();
-        let children = Tensor::from_vec(child_planes, (count, NUM_PLANES, BOARD_SQUARES), device)
-            .context("child planes")?;
+        let children = Tensor::from_vec(
+            child_planes,
+            (count, self.encoding.planes(), BOARD_SQUARES),
+            device,
+        )
+        .context("child planes")?;
         let child_legal: Vec<Vec<MoveIndex>> = child_positions
             .iter()
             .map(|child| {
@@ -191,8 +195,8 @@ impl PolicyNet {
                     .clone()
                     .play(mv)
                     .map_err(|error| anyhow!("row {row} slot {slot} does not play: {error}"))?;
-                let encoded = encode(&child);
-                debug_assert_eq!(encoded.len(), ENCODED_SIZE);
+                let encoded = encode(&child, self.encoding);
+                debug_assert_eq!(encoded.len(), self.encoding.encoded_size());
                 planes.extend_from_slice(&encoded);
                 children.push(child);
                 picks.push((policy.offsets[row] + slot) as u32);
@@ -214,7 +218,8 @@ impl PolicyNet {
         positions: &[Position],
         candidates: usize,
     ) -> Result<(Vec<f32>, Vec<f32>)> {
-        let mut planes = Vec::with_capacity(positions.len() * candidates * ENCODED_SIZE);
+        let mut planes =
+            Vec::with_capacity(positions.len() * candidates * self.encoding.encoded_size());
         let mut mask = Vec::with_capacity(positions.len() * candidates);
         for (row, position) in positions.iter().enumerate() {
             let logits = policy.position(row)?.to_vec1::<f32>()?;
@@ -245,7 +250,7 @@ impl PolicyNet {
                     .clone()
                     .play(mv)
                     .map_err(|error| anyhow!("row {row} slot {picked} does not play: {error}"))?;
-                last = encode(&child);
+                last = encode(&child, self.encoding);
                 planes.extend_from_slice(&last);
                 real += 1;
             }
@@ -290,8 +295,12 @@ impl PolicyNet {
         let (grand_planes, mask) = self.children_of(&policy, legal, positions, candidates)?;
         let rows = positions.len();
         let total = rows * candidates;
-        let grand = Tensor::from_vec(grand_planes, (total, NUM_PLANES, BOARD_SQUARES), device)
-            .context("grandchild planes")?;
+        let grand = Tensor::from_vec(
+            grand_planes,
+            (total, self.encoding.planes(), BOARD_SQUARES),
+            device,
+        )
+        .context("grandchild planes")?;
         let values = self.value.forward(&self.encode(&grand)?)?;
         let mask = Tensor::from_vec(mask, (total,), device)?;
         let keep = mask.affine(-1.0, 1.0)?;
@@ -324,6 +333,7 @@ mod tests {
     use super::*;
     use crate::board::mv::index as move_index;
     use crate::board::position::{from_fen, legal_moves, startpos};
+    use crate::encode::planes::Encoding;
     use crate::model::{ModelConfig, ModelVariant};
     use candle_core::Device;
 
@@ -337,6 +347,7 @@ mod tests {
                 lookahead: Some(2),
                 plies: 1,
                 variant: ModelVariant::Plain,
+                encoding: None,
             },
             &Device::Cpu,
         )
@@ -368,8 +379,8 @@ mod tests {
         let moves = legal_moves(&position);
         let legal: Vec<MoveIndex> = moves.iter().map(|mv| move_index(*mv)).collect();
         let planes = Tensor::from_vec(
-            encode(&position),
-            (1, NUM_PLANES, BOARD_SQUARES),
+            encode(&position, Encoding::Facts),
+            (1, Encoding::Facts.planes(), BOARD_SQUARES),
             &Device::Cpu,
         )
         .unwrap();
@@ -392,12 +403,12 @@ mod tests {
         let mut child_positions = Vec::new();
         for mv in &moves {
             let child = position.clone().play(*mv).unwrap();
-            children.extend_from_slice(&encode(&child));
+            children.extend_from_slice(&encode(&child, Encoding::Facts));
             child_positions.push(child);
         }
         let children = Tensor::from_vec(
             children,
-            (moves.len(), NUM_PLANES, BOARD_SQUARES),
+            (moves.len(), Encoding::Facts.planes(), BOARD_SQUARES),
             &Device::Cpu,
         )
         .unwrap();
@@ -461,8 +472,8 @@ mod tests {
             .collect();
         let moves = legal_moves(&position);
         let planes = Tensor::from_vec(
-            encode(&position),
-            (1, NUM_PLANES, BOARD_SQUARES),
+            encode(&position, Encoding::Facts),
+            (1, Encoding::Facts.planes(), BOARD_SQUARES),
             &Device::Cpu,
         )
         .unwrap();
@@ -481,14 +492,15 @@ mod tests {
             .unwrap();
 
         assert_eq!(picks.len(), 3, "three candidates were asked for");
-        assert_eq!(children.len(), 3 * ENCODED_SIZE);
+        assert_eq!(children.len(), 3 * Encoding::Facts.encoded_size());
         assert_eq!(child_positions.len(), 3);
         for (n, pick) in picks.iter().enumerate() {
             let slot = *pick as usize - policy.offsets[0];
             let child = position.clone().play(moves[slot]).unwrap();
             assert_eq!(
-                &children[n * ENCODED_SIZE..(n + 1) * ENCODED_SIZE],
-                encode(&child).as_slice(),
+                &children
+                    [n * Encoding::Facts.encoded_size()..(n + 1) * Encoding::Facts.encoded_size()],
+                encode(&child, Encoding::Facts).as_slice(),
                 "candidate {n} is not the position after its move"
             );
         }
@@ -503,8 +515,8 @@ mod tests {
             .map(|mv| move_index(*mv))
             .collect();
         let planes = Tensor::from_vec(
-            encode(&position),
-            (1, NUM_PLANES, BOARD_SQUARES),
+            encode(&position, Encoding::Facts),
+            (1, Encoding::Facts.planes(), BOARD_SQUARES),
             &Device::Cpu,
         )
         .unwrap();
@@ -555,6 +567,7 @@ mod tests {
                 lookahead: Some(64),
                 plies: 2,
                 variant: ModelVariant::Plain,
+                encoding: None,
             },
             &Device::Cpu,
         )
@@ -563,8 +576,8 @@ mod tests {
         let moves = legal_moves(&position);
         let legal: Vec<MoveIndex> = moves.iter().map(|mv| move_index(*mv)).collect();
         let planes = Tensor::from_vec(
-            encode(&position),
-            (1, NUM_PLANES, BOARD_SQUARES),
+            encode(&position, Encoding::Facts),
+            (1, Encoding::Facts.planes(), BOARD_SQUARES),
             &Device::Cpu,
         )
         .unwrap();
@@ -594,10 +607,17 @@ mod tests {
                 grandchildren.push(child.clone().play(*reply).unwrap());
             }
         }
-        let flat: Vec<f32> = grandchildren.iter().flat_map(encode).collect();
+        let flat: Vec<f32> = grandchildren
+            .iter()
+            .flat_map(|pos| encode(pos, Encoding::Facts))
+            .collect();
         let count = grandchildren.len();
-        let flat =
-            Tensor::from_vec(flat, (count, NUM_PLANES, BOARD_SQUARES), &Device::Cpu).unwrap();
+        let flat = Tensor::from_vec(
+            flat,
+            (count, Encoding::Facts.planes(), BOARD_SQUARES),
+            &Device::Cpu,
+        )
+        .unwrap();
         let replies: Vec<Vec<MoveIndex>> = grandchildren
             .iter()
             .map(|g| legal_moves(g).iter().map(|mv| move_index(*mv)).collect())
@@ -637,6 +657,7 @@ mod tests {
                 lookahead: Some(64),
                 plies: 2,
                 variant: ModelVariant::Plain,
+                encoding: None,
             },
             &Device::Cpu,
         )
@@ -649,8 +670,8 @@ mod tests {
             .position(|mv| legal_moves(&position.clone().play(*mv).unwrap()).is_empty())
             .expect("the position has a mate in one");
         let planes = Tensor::from_vec(
-            encode(&position),
-            (1, NUM_PLANES, BOARD_SQUARES),
+            encode(&position, Encoding::Facts),
+            (1, Encoding::Facts.planes(), BOARD_SQUARES),
             &Device::Cpu,
         )
         .unwrap();

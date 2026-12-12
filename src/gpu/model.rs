@@ -21,7 +21,7 @@ use crate::board::mv::PROMOTION_COUNT;
 use crate::board::mv::index as move_index;
 use crate::board::position::legal_moves;
 use crate::encode::encode;
-use crate::encode::planes::{BOARD_SQUARES, ENCODED_SIZE, NUM_PLANES};
+use crate::encode::planes::{BOARD_SQUARES, Encoding};
 use crate::model::lookahead::LOOKAHEAD_SCALE;
 use crate::model::pair_bias;
 use crate::model::{CONFIG_FILE, ModelConfig, WEIGHTS_FILE, square_encoding};
@@ -66,6 +66,7 @@ pub(crate) struct Layer {
 /// The network, parameters in burn tensors on one device.
 pub struct Net {
     pub(crate) config: ModelConfig,
+    pub(crate) encoding: Encoding,
     pub(crate) embedding_w: Tensor<2>,
     pub(crate) embedding_b: Tensor<1>,
     pub(crate) position: Tensor<2>,
@@ -88,10 +89,25 @@ pub struct Net {
 impl Net {
     /// Reads a candle checkpoint into burn tensors on `device`.
     pub fn load(dir: &Path, device: &Device) -> Result<Self> {
-        let config = ModelConfig::load(&dir.join(CONFIG_FILE))?;
+        let mut config = ModelConfig::load(&dir.join(CONFIG_FILE))?;
         config.validate()?;
         let map = candle_core::safetensors::load(dir.join(WEIGHTS_FILE), &candle_core::Device::Cpu)
             .with_context(|| format!("reading `{}`", dir.display()))?;
+        let embedding = map.get("embedding.projection.weight").with_context(|| {
+            format!(
+                "checkpoint `{}` has no `embedding.projection.weight`",
+                dir.display()
+            )
+        })?;
+        let width = embedding.dims();
+        if width.len() != 2 {
+            bail!(
+                "checkpoint `{}` has a {width:?} embedding, not [d_model, planes]",
+                dir.display()
+            );
+        }
+        config.resolve_encoding(Encoding::from_planes(width[1])?)?;
+        let encoding = config.encoding.expect("resolved just above");
         let mut layers = Vec::with_capacity(config.n_layers);
         for index in 0..config.n_layers {
             let prefix = format!("encoder.layers.{index}");
@@ -125,6 +141,7 @@ impl Net {
             .has_pair_bias()
             .then(|| pair_bias_slots(device));
         Ok(Self {
+            encoding,
             pair_bias,
             pair_bias_slots,
             embedding_w: load(&map, "embedding.projection.weight", device)?,
@@ -153,6 +170,11 @@ impl Net {
         &self.config
     }
 
+    /// The planes the parameters were built for.
+    pub fn encoding(&self) -> Encoding {
+        self.encoding
+    }
+
     /// The pair term for every square pair, `[1, 1, 64, 64]`, broadcast over
     /// heads and batch at the point it is added.
     fn expanded_pair_bias(&self) -> Option<Tensor<4>> {
@@ -167,17 +189,18 @@ impl Net {
         )
     }
 
-    /// `[batch, NUM_PLANES, 64]` to `[batch, 64, d_model]`.
+    /// `[batch, planes, 64]` to `[batch, 64, d_model]`.
     fn encode(&self, planes: &Tensor<3>) -> Result<Tensor<3>> {
         let dims = planes.dims();
         let (batch, plane_count, squares) = (dims[0], dims[1], dims[2]);
-        if plane_count != NUM_PLANES || squares != BOARD_SQUARES {
-            bail!("expected planes [{batch}, {NUM_PLANES}, {BOARD_SQUARES}], got {dims:?}");
+        let expected = self.encoding.planes();
+        if plane_count != expected || squares != BOARD_SQUARES {
+            bail!("expected planes [{batch}, {expected}, {BOARD_SQUARES}], got {dims:?}");
         }
         let d = self.config.d_model;
         let tokens = batch * BOARD_SQUARES;
 
-        let x = planes.clone().swap_dims(1, 2).reshape([tokens, NUM_PLANES]);
+        let x = planes.clone().swap_dims(1, 2).reshape([tokens, expected]);
         let x =
             dense(x, &self.embedding_w, &self.embedding_b, d).reshape([batch, BOARD_SQUARES, d]);
         let position =
@@ -243,7 +266,7 @@ impl Net {
             self.candidates(&policy, legal, positions, candidates)?;
         let count = picks.len();
         let children = Tensor::<3>::from_data(
-            TensorData::new(child_planes, [count, NUM_PLANES, BOARD_SQUARES]),
+            TensorData::new(child_planes, [count, self.encoding.planes(), BOARD_SQUARES]),
             &self.device,
         );
         let child_legal: Vec<Vec<MoveIndex>> = child_positions
@@ -362,8 +385,8 @@ impl Net {
                 let child = position.clone().play(mv).map_err(|error| {
                     anyhow::anyhow!("row {row} slot {slot} does not play: {error}")
                 })?;
-                let encoded = encode(&child);
-                debug_assert_eq!(encoded.len(), ENCODED_SIZE);
+                let encoded = encode(&child, self.encoding);
+                debug_assert_eq!(encoded.len(), self.encoding.encoded_size());
                 planes.extend_from_slice(&encoded);
                 children.push(child);
                 picks.push((policy.offsets[row] + slot) as i32);
@@ -382,7 +405,8 @@ impl Net {
         positions: &[Position],
         candidates: usize,
     ) -> Result<(Vec<f32>, Vec<f32>)> {
-        let mut planes = Vec::with_capacity(positions.len() * candidates * ENCODED_SIZE);
+        let mut planes =
+            Vec::with_capacity(positions.len() * candidates * self.encoding.encoded_size());
         let mut mask = Vec::with_capacity(positions.len() * candidates);
         for (row, position) in positions.iter().enumerate() {
             let logits = policy.position(row).to_data().try_to_vec::<f32>()?;
@@ -412,7 +436,7 @@ impl Net {
                 let child = position.clone().play(mv).map_err(|error| {
                     anyhow::anyhow!("row {row} slot {picked} does not play: {error}")
                 })?;
-                last = encode(&child);
+                last = encode(&child, self.encoding);
                 planes.extend_from_slice(&last);
                 real += 1;
             }
@@ -455,7 +479,7 @@ impl Net {
         let rows = positions.len();
         let total = rows * candidates;
         let grand = Tensor::<3>::from_data(
-            TensorData::new(grand_planes, [total, NUM_PLANES, BOARD_SQUARES]),
+            TensorData::new(grand_planes, [total, self.encoding.planes(), BOARD_SQUARES]),
             &self.device,
         );
         let values = self.value_from(&self.encode(&grand)?)?;
@@ -564,6 +588,9 @@ impl Net {
     /// `N(0, 1/sqrt(in))`, biases zero, norms one, position `N(0, 0.02)`.
     pub fn init(config: ModelConfig, device: &Device) -> Result<Self> {
         config.validate()?;
+        let encoding = config.buildable_encoding();
+        let mut config = config;
+        config.encoding = Some(encoding);
         let d = config.d_model;
         let dense = |in_dim: usize, out_dim: usize| {
             let std = (1.0 / in_dim as f64).sqrt();
@@ -591,7 +618,7 @@ impl Net {
                 ff_out_b,
             }
         };
-        let (embedding_w, embedding_b) = dense(NUM_PLANES, d);
+        let (embedding_w, embedding_b) = dense(encoding.planes(), d);
         let (destination_w, destination_b) = dense(d, d);
         let (promotion_w, promotion_b) = dense(d, PROMOTION_ROLES);
         let (value_w, value_b) = dense(d, 1);
@@ -604,6 +631,7 @@ impl Net {
             .has_pair_bias()
             .then(|| pair_bias_slots(device));
         Ok(Self {
+            encoding,
             position: encoded(device, d)?,
             layers: (0..config.n_layers).map(|_| layer()).collect(),
             pair_bias,
@@ -891,6 +919,7 @@ mod tests {
             lookahead: None,
             plies: 1,
             variant: ModelVariant::Plain,
+            encoding: None,
         };
         let zeros = |shape: [usize; 1]| Tensor::<1>::zeros(shape, &device);
         let zeros2 = |shape: [usize; 2]| Tensor::<2>::zeros(shape, &device);
@@ -907,10 +936,11 @@ mod tests {
             ff_out_b: zeros([16]),
         };
         let net = Net {
-            embedding_w: zeros2([16, NUM_PLANES]),
+            embedding_w: zeros2([16, Encoding::Facts.planes()]),
             embedding_b: zeros([16]),
             position: encoded(&device, 16).unwrap(),
             layers: vec![layer],
+            encoding: Encoding::Facts,
             pair_bias: None,
             pair_bias_slots: None,
             norm_out: Tensor::<1>::ones([16], &device),
@@ -924,7 +954,7 @@ mod tests {
             config,
         };
 
-        let planes = Tensor::<3>::ones([2, NUM_PLANES, BOARD_SQUARES], &device);
+        let planes = Tensor::<3>::ones([2, Encoding::Facts.planes(), BOARD_SQUARES], &device);
         let legal = vec![vec![3980u16, 0], vec![1u16, 2, 3]];
         let logits = net.forward_legal(&planes, &legal).unwrap();
         assert_eq!(logits.offsets, vec![0, 2, 5]);

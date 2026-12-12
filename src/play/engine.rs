@@ -17,7 +17,7 @@ use crate::board::Position;
 use crate::board::mv::{MoveIndex, legal_table, lookup_uci, to_uci};
 use crate::board::position::{from_fen, legal_moves, play, startpos};
 use crate::encode::encode;
-use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+use crate::encode::planes::BOARD_SQUARES;
 use crate::model::PolicyNet;
 use crate::parse_device;
 use crate::rng::Rng;
@@ -118,7 +118,11 @@ fn legal_logits(net: &PolicyNet, position: &Position, device: &Device) -> Result
         return Ok((table, Vec::new()));
     }
     let moves: Vec<MoveIndex> = table.iter().map(|(index, _)| *index).collect();
-    let input = Tensor::from_vec(encode(position), (1, NUM_PLANES, BOARD_SQUARES), device)?;
+    let input = Tensor::from_vec(
+        encode(position, net.encoding()),
+        (1, net.encoding().planes(), BOARD_SQUARES),
+        device,
+    )?;
     let logits = net.forward_legal(&input, std::slice::from_ref(&moves))?;
     Ok((table, logits.values.flatten_all()?.to_vec1::<f32>()?))
 }
@@ -197,6 +201,7 @@ mod tests {
                 lookahead: None,
                 plies: 1,
                 variant: ModelVariant::Plain,
+                encoding: None,
             },
             &Device::Cpu,
         )

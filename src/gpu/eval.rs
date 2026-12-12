@@ -9,7 +9,7 @@ use anyhow::{Result, bail};
 use burn::tensor::{Device, Tensor, TensorData, activation};
 
 use crate::data::Batcher;
-use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+use crate::encode::planes::BOARD_SQUARES;
 use crate::train::EvalSummary;
 use crate::train::loss::teacher_entropy;
 
@@ -21,7 +21,7 @@ pub fn score(net: &Net, data_dir: &Path, batch_size: usize) -> Result<EvalSummar
         bail!("batch_size must be positive");
     }
     let device = net.device().clone();
-    let mut batcher = Batcher::new(data_dir)?;
+    let mut batcher = Batcher::new(data_dir, net.encoding())?;
     let (mut positions, mut loss, mut entropy, mut overlap, mut top1, mut value) =
         (0usize, 0f64, 0f64, 0f64, 0f64, 0f64);
 
@@ -29,7 +29,7 @@ pub fn score(net: &Net, data_dir: &Path, batch_size: usize) -> Result<EvalSummar
         let count = batch.len();
         let planes = batch.planes.flatten_all()?.to_vec1::<f32>()?;
         let planes = Tensor::<3>::from_data(
-            TensorData::new(planes, [count, NUM_PLANES, BOARD_SQUARES]),
+            TensorData::new(planes, [count, net.encoding().planes(), BOARD_SQUARES]),
             &device,
         );
         let (logits, values) = net.forward_batch(&planes, &batch.legal, &batch.positions)?;

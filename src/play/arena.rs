@@ -193,6 +193,7 @@ mod tests {
                 lookahead: None,
                 plies: 1,
                 variant: ModelVariant::Plain,
+                encoding: None,
             },
             &Device::Cpu,
         )

@@ -103,7 +103,7 @@ pub fn detail(
     }
     let device = parse_device(device_name)?;
     let net = PolicyNet::load(checkpoint, &device)?;
-    let mut batcher = Batcher::new(data_dir)?;
+    let mut batcher = Batcher::new(data_dir, net.encoding())?;
     let (mut student_entropy, mut p_max, mut q_max, mut q_square_sum) = (0f64, 0f64, 0f64, 0f64);
     let (mut agreed, mut agreed_count, mut disagreed, mut disagreed_count) =
         (0f64, 0usize, 0f64, 0usize);
@@ -199,7 +199,7 @@ pub fn score(
     data_dir: &Path,
     batch_size: usize,
 ) -> Result<EvalSummary> {
-    let mut batcher = Batcher::new(data_dir)?;
+    let mut batcher = Batcher::new(data_dir, net.encoding())?;
     let mut positions = 0usize;
     let (mut loss, mut entropy, mut overlap, mut top1, mut value) = (0f64, 0f64, 0f64, 0f64, 0f64);
 
@@ -246,6 +246,7 @@ mod tests {
     use crate::board::mv::legal_table;
     use crate::board::position::from_fen;
     use crate::data::shard::{ShardHeader, ShardRecord, ShardWriter};
+    use crate::encode::planes::Encoding;
     use crate::model::{ModelConfig, ModelVariant};
     use crate::teacher::{Score, TeacherParams};
 
@@ -298,6 +299,7 @@ mod tests {
                 lookahead: None,
                 plies: 1,
                 variant: ModelVariant::Plain,
+                encoding: None,
             },
             &Device::Cpu,
         )
@@ -317,7 +319,7 @@ mod tests {
         // functions and weighted by batch length.
         let device = Device::Cpu;
         let net = PolicyNet::load(&checkpoint, &device).unwrap();
-        let mut batcher = Batcher::new(&data).unwrap();
+        let mut batcher = Batcher::new(&data, Encoding::Facts).unwrap();
         let (mut loss, mut entropy, mut overlap, mut top1, mut value) =
             (0f64, 0f64, 0f64, 0f64, 0f64);
         let mut positions = 0usize;

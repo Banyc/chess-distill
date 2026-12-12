@@ -109,7 +109,7 @@ pub fn train(
             ..ParamsAdamW::default()
         },
     )?;
-    let mut batcher = Batcher::new(data_dir)?;
+    let mut batcher = Batcher::new(data_dir, net.encoding())?;
     let mut metrics = metrics::MetricsWriter::create(out_dir)?;
     eprintln!("writing {}", metrics.path().display());
 
@@ -174,7 +174,7 @@ pub fn train(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::encode::planes::{BOARD_SQUARES, NUM_PLANES};
+    use crate::encode::planes::{BOARD_SQUARES, Encoding};
     use crate::model::ModelVariant;
     use candle_core::{Device, Tensor};
 
@@ -192,11 +192,18 @@ mod tests {
                 lookahead: None,
                 plies: 1,
                 variant: ModelVariant::Plain,
+                encoding: None,
             },
             &device,
         )
         .unwrap();
-        let planes = Tensor::randn(0f32, 1.0, (2, NUM_PLANES, BOARD_SQUARES), &device).unwrap();
+        let planes = Tensor::randn(
+            0f32,
+            1.0,
+            (2, Encoding::Facts.planes(), BOARD_SQUARES),
+            &device,
+        )
+        .unwrap();
         let legal = vec![vec![3u16, 11], vec![5u16, 17]];
         let output = net.forward_all(&planes, &legal).unwrap();
         let loss = value_loss(&output.value, &[0.5, -0.5]).unwrap();
@@ -232,6 +239,7 @@ mod tests {
             lookahead: None,
             plies: 1,
             variant: ModelVariant::Plain,
+            encoding: None,
         };
         let dir =
             std::env::temp_dir().join(format!("chess-distill-cpu-resume-{}", std::process::id()));
@@ -239,7 +247,13 @@ mod tests {
         let saved = PolicyNet::new(model_config.clone(), &device).unwrap();
         saved.save(&dir).unwrap();
 
-        let planes = Tensor::randn(0f32, 1.0, (2, NUM_PLANES, BOARD_SQUARES), &device).unwrap();
+        let planes = Tensor::randn(
+            0f32,
+            1.0,
+            (2, Encoding::Facts.planes(), BOARD_SQUARES),
+            &device,
+        )
+        .unwrap();
         let legal = vec![vec![3u16, 11], vec![5u16, 17]];
         let before = saved
             .forward_legal(&planes, &legal)
@@ -278,6 +292,7 @@ mod tests {
             lookahead: None,
             plies: 1,
             variant: ModelVariant::Plain,
+            encoding: None,
         };
         let net = PolicyNet::new(model_config, &device).unwrap();
         let vars: Vec<Var> = net.named_vars().into_iter().map(|(_, var)| var).collect();
@@ -290,7 +305,13 @@ mod tests {
         )
         .unwrap();
 
-        let planes = Tensor::randn(0f32, 1.0, (2, NUM_PLANES, BOARD_SQUARES), &device).unwrap();
+        let planes = Tensor::randn(
+            0f32,
+            1.0,
+            (2, Encoding::Facts.planes(), BOARD_SQUARES),
+            &device,
+        )
+        .unwrap();
         let legal = vec![vec![3u16, 11], vec![5u16, 17]];
         let target = vec![vec![1.0f32, 0.0], vec![0.0, 1.0]];
 
