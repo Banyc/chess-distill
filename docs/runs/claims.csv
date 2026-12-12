@@ -14,3 +14,7 @@ repetition,fourth dose on 72k positions (1536k samples),1.5899,1.5675
 seeds,fresh 312k ladder (768k samples),1.5733,1.5468
 seeds,fresh 792k ladder (2496k samples),1.2664,1.2275
 knee,1192k positions at 3.64 epochs,1.1944,1.1672
+facts,eight one-ply planes at 48k samples,1.4537,1.6765
+lookahead,one ply over every legal move at 48k samples,1.2619,1.4716
+lookahead,search removed from the 64-candidate arm,1.5976,1.4716
+recipe,batch 128 and no weight decay at 2880k samples,1.3664,1.1672

@@ -8,8 +8,8 @@ budget — so a difference is the eight planes and the unseeded initialisation.
 
 | arm | planes | samples | steps | holdout KL (d10) | overlap | top-1 | value | train kl, last 200 |
 |---|---|---|---|---|---|---|---|---|
-| `arm-26-plane` | 26 | 48,000 | 1,500 | 1.6765 | 0.1876 | 0.3695 | 0.6949 | 1.6144 |
-| `arm-34-plane` | 34 | 48,000 | 1,500 | **1.4537** | 0.2198 | 0.4070 | 0.1472 | 1.3654 |
+| `72k-single-48k-p26` | 26 | 48,000 | 1,500 | 1.6765 | 0.1876 | 0.3695 | 0.6949 | 1.6144 |
+| `72k-single-48k-p34` | 34 | 48,000 | 1,500 | **1.4537** | 0.2198 | 0.4070 | 0.1472 | 1.3654 |
 
 - **0.2228 nats**, 5.7× the 0.0389 spread measured at 792k samples. The arms
   also separate early: at step 200 the training `kl` column reads 2.1861 against

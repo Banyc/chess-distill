@@ -409,6 +409,65 @@ Clocks: 0.274 s/step (phase A), 0.229 (B), 0.183 and 0.182 (the two depth arms),
 one exceeded the shell window; `run.txt` records it and the sample count is
 unaffected unless noted.
 
+## One-ply facts, one-ply lookahead, and the recipe
+
+Three questions were put to the same 48,000-sample budget (1,500 steps at batch
+32 on `corpus-72k`), one change at a time.
+
+### The encoding: eight one-ply planes
+
+| arm | planes | KL | overlap | top-1 | value |
+|---|---|---|---|---|---|
+| `72k-single-48k-p26` | 26 | 1.6765 | 0.1876 | 0.3695 | 0.6949 |
+| `72k-single-48k-p34` | 34 | **1.4537** | 0.2198 | 0.4070 | 0.1472 |
+
+Planes 26–33 hold squares attacked by each side and by each side's pawns, the
+side-to-move's mobility per square, its attacked pieces, the opponent's, and the
+material balance — one ply of facts, read off the position once. 0.2228 nats,
+5.7× the spread, and the value head moves most, which is what material and attack
+maps should do. Nothing here searches: the planes are in the input.
+
+### The lookahead: which candidates, and how deep
+
+| arm | candidates × plies | KL | overlap | top-1 |
+|---|---|---|---|---|
+| `72k-single-48k` | none | 1.4716 | 0.2184 | 0.4100 |
+| `72k-single-48k-la8` | top eight × 1 | 1.5065 | 0.2348 | 0.4475 |
+| `72k-single-48k-la64` | every legal move × 1 | **1.2619** | 0.2580 | 0.4610 |
+| `72k-single-48k-la8p2` | top eight × 2 | 1.4775 | 0.2407 | 0.4555 |
+
+Widening the candidate set is what pays. The top-eight rule can only re-rank the
+prior it was given and lands 0.0349 *above* no lookahead; every legal move lands
+0.2097 *below* it, 5.4× the spread, for the same 64 children per position. A
+second ply over eight candidates is +0.0059, a seventh of a spread.
+
+Two further measurements decide what that means. Scored against a depth-1
+teacher on the same 2,000 positions (`holdout-d1/`), the top-eight penalty
+vanishes (+0.0011 against +0.0349) while its top-1 and overlap advantages survive
+both teachers: the penalty is disagreement with *search*, not with chess. And
+scored with the lookahead key removed, the 64-candidate weights return 1.5976 —
+worse than the arm that never had one (1.4716). The weights did not absorb the
+lookahead; they learned to rely on it. The arm is a better searcher, not a better
+net, and a single-pass engine cannot ship it as it stands.
+
+### The recipe: batch and decay
+
+| run | batch / decay / cycles | samples | KL |
+|---|---|---|---|
+| `792k-slow-2880k` | 32 / 0.01 / six cycles and a slow tail | 2,880,000 | **1.1672** |
+| `792k-single-2880k-recipe` | 128 / 0 / one 22,500-step cycle | 2,880,000 | 1.3664 |
+
+Same corpus and same samples, +0.1992 — 5.1× the spread. Batch size and weight
+decay are not the lever; what separates the two runs is the cycle structure, which
+is exactly the best line's advantage.
+
+### What this leaves
+
+The lever that pays is the encoding, and it is free at inference; the lookahead
+pays only if the search runs, and it then costs about nine steps' encoder work per
+move. So the next run against the best line is the encoding alone: `792k`
+positions, 34 planes, no lookahead, ladder and slow tail.
+
 ## Figures
 
 Every conclusion above is a delta on the same 2,000 positions, so every figure is
@@ -419,7 +478,7 @@ at the measurement; the shared axis makes the sizes comparable across claims.
 
 | conclusion | figure | what it shows |
 |---|---|---|
-| steps pay, then stop | `figures/fig-steps-72k.svg` | 72k corpus: 1.6281 → 1.5997 → 1.5963 over 192k → 384k → 768k samples |
+| steps pay, then stop | `figures/fig-steps-72k.svg` | 72k corpus: 1.6281 → 1.5997 → 1.5963 over 192k → 384k → 768k samples, plus the six 48,000-sample arms from 1.2619 to 1.6765 |
 | a larger corpus at a fixed budget does not pay | `figures/fig-claim-fixed-budget.svg` | 72k 1.6281 against 312k 1.6559 at 192k samples |
 | sinusoids beat a learned position table | `figures/fig-claim-encoding.svg` | 1.6739 → 1.6281, with 8,192 fewer parameters |
 | the last-two average pays | `figures/fig-claim-merge.svg` | 1.5690 → 1.5571 at 768k samples |
@@ -429,7 +488,10 @@ at the measurement; the shared axis makes the sizes comparable across claims.
 | teacher depth is not the currency | `figures/fig-claim-depth.svg` | depth 10 1.5377 against depth 8 1.5468 at 874k samples |
 | positions, not schedule | `figures/fig-claim-confound.svg` | 552k 1.2882 against 792k 1.2275 at 2,496,000 samples |
 | the corpus knee | `figures/fig-claim-knee.svg` | 1,192,000 positions 1.1944 against 792k 1.1672 at 3.64 epochs |
-| the corpus effect across the ladder | `figures/fig-scaling.svg` | 16 measured lines, one colour per corpus, KL against samples |
+| eight one-ply planes pay | `figures/fig-claim-facts.svg` | 1.6765 → 1.4537 at 48,000 samples |
+| breadth pays, a second ply does not | `figures/fig-claim-lookahead.svg` | 1.4716 → 1.2619 with every legal move; 1.5976 with the search removed |
+| the recipe costs | `figures/fig-claim-recipe.svg` | 1.1672 → 1.3664 at 2,880,000 samples |
+| the corpus effect across the ladder | `figures/fig-scaling.svg` | 23 measured lines, one colour per corpus, KL against samples |
 | epochs saturate per corpus | `figures/fig-scaling-epochs.svg` | the same lines against epochs: 72k turns up at 21.3, 552k and 792k still fall |
 | a run's own shape | `figures/fig-loss-*.svg` | per-step loss under its running mean, KL dashed |
 
@@ -509,7 +571,7 @@ chess-distill plot --scaling docs/runs/ladder.csv --corpus 72000 \
 
 # one claim figure per row group of claims.csv
 for claim in capacity depth encoding merge fixed-budget confound repetition \
-    seeds knee; do
+    seeds knee facts lookahead recipe; do
     chess-distill plot --compare docs/runs/claims.csv --figure "$claim" \
         --out "docs/runs/figures/fig-claim-$claim.svg"
 done

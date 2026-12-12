@@ -63,7 +63,7 @@ burn    positions 2000 loss 2.5548 entropy 0.8809 kl 1.6739 overlap 0.1894 top1 
 ```
 
 `eval-gpu` scores the same 2,000 positions as `eval`, with the same batcher and
-the same six metrics. On `checkpoints/arm-34-plane/final` the two agree on all six
+the same six metrics. On `checkpoints/72k-single-48k-p34/final` the two agree on all six
 numbers to four decimals, value included, so the GELU difference the earlier check
 saw does not show at this scale.
 

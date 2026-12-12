@@ -17,7 +17,7 @@ clock:      metrics.csv 00:51:40 -> final 00:58:47 = 7m07s for 1,500 steps, 0.28
             device. No clock comparison between the arms is made anywhere.
 samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
 parameters: 813829
-note:       the matched baseline for docs/runs/72k-single-48k-la8. Its KL is 1.4716 where the CPU arm-34-plane at
+note:       the matched baseline for docs/runs/72k-single-48k-la8. Its KL is 1.4716 where the CPU 72k-single-48k-p34 at
             the same budget scored 1.4537; 0.018 of that is the unseeded initialisation, which is why the
             pair, not the CPU line, is the comparison.
 names:      canonicalised after the run: the record was written under docs/runs/one-ply-* and the

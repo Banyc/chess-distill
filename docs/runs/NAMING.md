@@ -62,6 +62,8 @@ sinusoid position encoding landed, kept because their numbers are quoted).
 A lookahead variant names the candidate set and the depth: `la<k>` is one ply
 over the top `k` candidates, `la64` being the cap, so every legal move in
 essentially every position; `la<k>p<n>` states the ply count as well.
+`p<k>` marks the plane count where an arm tests it: `p26` is the encoding before the
+one-ply planes landed, `p34` the current one.
 `recipe` marks the batch-128, zero-weight-decay arm.
 
 | name | KL | what it is |

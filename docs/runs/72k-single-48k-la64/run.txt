@@ -26,10 +26,11 @@ names:      canonicalised after the run: the record was written under docs/runs/
             checkpoints under checkpoints/one-ply-*; both now live under this name, and the commands
             above were rewritten to it. Only the paths changed, no number.
 plain:      the same weights scored with the search removed, because play is a single forward pass and
-            the checkpoint's own model.toml asks for lookahead = 64. Recipe, exact:
-              cp -r checkpoints/72k-single-48k-la64/final /tmp/la64-plain
-              cp docs/runs/72k-single-48k-la64/model-plain.toml /tmp/la64-plain/model.toml
-              chess-distill eval-gpu --data data/holdout-d10-2k --checkpoint /tmp/la64-plain
+            the checkpoint's own model.toml asks for lookahead = 64. They are persisted as
+            checkpoints/72k-single-48k-la64-plain/final - this arm's final with model-plain.toml in
+            place of model.toml - so the measurement is one command:
+              chess-distill eval-gpu --data data/holdout-d10-2k \
+                  --checkpoint checkpoints/72k-single-48k-la64-plain/final
             which returns kl 1.5976 - worse than the arm that never had a lookahead (72k-single-48k,
             1.4716). The lookahead was therefore not learned into the weights: the policy learned to
             rely on a rescoring step, and without it the single pass is damaged. So this arm is a

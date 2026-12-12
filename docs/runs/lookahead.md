@@ -79,8 +79,10 @@ chess-distill eval-gpu --data data/holdout-d10-2k --checkpoint checkpoints/72k-s
 ```
 
 `model.toml` carries `lookahead = 8`; without the key the forward pass is the one
-it was, which `eval-gpu` on `arm-34-plane/final` confirms by reproducing the
-candle line on all six numbers.
+it was, which `eval-gpu` on `72k-single-48k-p34/final` confirms by reproducing the
+candle line on all six numbers. `data/` and `checkpoints/` are the default
+workspace's, where every artifact named in this file lives; the `docs/runs/` paths
+are repository-relative.
 
 ## Three measurements on the same budget
 

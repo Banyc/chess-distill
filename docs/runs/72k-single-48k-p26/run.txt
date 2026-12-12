@@ -1,0 +1,13 @@
+command:    chess-distill train --data data/corpus-72k --model-config configs/model/default.toml \
+              --train-config docs/runs/72k-single-48k-p26/train.toml --out checkpoints/72k-single-48k-p26
+device:     cpu (candle), 7 of 16 threads; run beside another training job, so the clock is not a
+            measurement and is not recorded
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 812805
+note:       26 planes, the encoding as committed on main.
+            one seed, and the initialisation is unseeded, so this is one pair, not a spread.
+names:      canonicalised after the run: written as docs/runs/arm-26-plane with the checkpoints under
+            checkpoints/arm-26-plane; both now live under this name. Only the paths changed.
+build:      these weights are 26 planes while 34 is today's encoding, so they need the pre-planes
+            encoder to load: jj file show -r 374ccbf2 src/encode/planes.rs > src/encode/planes.rs,
+            cargo build --release --features gpu, then eval. The 34-plane binary refuses the shapes.
