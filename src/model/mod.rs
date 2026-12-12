@@ -40,6 +40,10 @@ pub const WEIGHTS_FILE: &str = "model.safetensors";
 /// The weights are what a graph has to match, so this is the answer even when
 /// the `model.toml` beside them predates the key.
 pub fn weights_encoding(dir: &Path) -> Result<Encoding> {
+    let config = ModelConfig::load(&dir.join(CONFIG_FILE))?;
+    if let Some(named) = config.encoding {
+        return Ok(named);
+    }
     let path = dir.join(WEIGHTS_FILE);
     let tensors = safetensors::load(&path, &candle_core::Device::Cpu)
         .with_context(|| format!("reading weights from `{}`", path.display()))?;
@@ -184,7 +188,12 @@ impl PolicyNet {
                     dir.display()
                 )
             })?;
-        config.resolve_encoding(encoding_from_embedding(embedding, dir)?)?;
+        // The weights have to name the planes only when the file does not: the
+        // group encodings share widths (pins and see are both 35), so width alone
+        // cannot identify one.
+        if config.encoding.is_none() {
+            config.resolve_encoding(encoding_from_embedding(embedding, dir)?)?;
+        }
         let net = Self::new(config, device)?;
         let mut named_vars = net.named_vars();
         let stray = tensors

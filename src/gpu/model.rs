@@ -108,7 +108,9 @@ impl Net {
                 dir.display()
             );
         }
-        config.resolve_encoding(Encoding::from_planes(width[1])?)?;
+        if config.encoding.is_none() {
+            config.resolve_encoding(Encoding::from_planes(width[1])?)?;
+        }
         let encoding = config.encoding.expect("resolved just above");
         let mut layers = Vec::with_capacity(config.n_layers);
         for index in 0..config.n_layers {
