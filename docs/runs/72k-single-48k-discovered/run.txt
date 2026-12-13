@@ -1,0 +1,19 @@
+command:    chess-distill train-gpu --data data/corpus-72k \
+              --model-config configs/model/discovered.toml \
+              --train-config docs/runs/72k-single-48k-plain/train.toml \
+              --out checkpoints/72k-single-48k-discovered --model plain
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/72k-single-48k-discovered/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, shared with the 792k encoded run, so the
+            clock is not a measurement and is not recorded.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 814213 = the facts encoding's 813,829 plus three 128-wide embedding rows
+note:       one group against the control: the facts encoding plus the three check planes - in check,
+            the squares that attack the opposing king, and the pieces whose departure uncovers a
+            check. This is the group the objective calls "checks and discovered checks"; `checks` is
+            its first two planes and was screened separately.
+eval.txt:   positions 2000 loss 2.2820 entropy 0.8809 kl 1.4011 overlap 0.2253 top1 0.4270 value 0.1676
+verdict:    against 72k-single-48k-plain (1.4635, top1 0.4170, overlap 0.2163): kl -0.0624 = 3.2x the
+            0.0195 spread, top-1 +0.0100, overlap +0.0090. All three columns rise, so this is a gate
+            result and the strongest 48,000-sample screen measured here - better than `checks`
+            (1.4094) and, unlike it, not bought by hedging.

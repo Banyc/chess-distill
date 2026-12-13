@@ -61,3 +61,7 @@
 72k-single-48k-la64-plain,72000,48000,0.67,1.5976,0.1514,0.3905,0.2117
 # The checks group at the top of the budget curve, against the 34-plane line.
 full-792k-checks,792000,2880000,3.64,0.9996,0.2859,0.5060,0.0915
+# The capacity and hop arms at the same top-budget comparison.
+full-792k-wide,792000,2880000,3.64,1.0363,0.2731,0.4870,0.1001
+full-792k-loop,792000,2880000,3.64,1.0493,0.2748,0.5015,0.0906
+72k-single-48k-discovered,72000,48000,0.67,1.4011,0.2253,0.4270,0.1676

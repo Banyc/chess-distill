@@ -7,12 +7,19 @@ the four-run 48k spread measured here, 0.0195.
 
 | arm | planes | kl | Δ vs control | ×spread | top-1 | overlap | gate |
 |---|---|---|---|---|---|---|---|
-| `72k-single-48k-checks` | 36 | **1.4094** | −0.0541 | 2.8× | 0.4155 | 0.2242 | bought by hedging: top-1 falls with the KL |
+| `72k-single-48k-discovered` | 37 | **1.4011** | −0.0624 | 3.2× | 0.4270 | 0.2253 | result: all three rise, the best screen here |
+| `72k-single-48k-checks` | 36 | 1.4094 | −0.0541 | 2.8× | 0.4155 | 0.2242 | bought by hedging: top-1 falls with the KL |
 | `72k-single-48k-see` | 35 | 1.4423 | −0.0212 | 1.09× | 0.4260 | 0.2236 | result: clears all three |
 | `72k-single-48k-king` | 36 | 1.4662 | +0.0027 | 0.14× | 0.4145 | 0.2214 | inside the spread |
 | `72k-single-48k-rays` | 42 | 1.4827 | +0.0192 | 0.99× | 0.4070 | 0.2235 | inside the spread |
 | `72k-single-48k-pins` | 35 | 1.4921 | +0.0286 | 1.47× | 0.4085 | 0.2156 | not a result: KL rises |
 
+- **The discovered half is what the check group needed.** `discovered` adds a
+  third plane to `checks` — the side-to-move pieces whose departure uncovers a
+  check on the opposing king — and it is the only screen whose KL gain and both
+  agreement columns rise together: 1.4011, top-1 +0.0100, overlap +0.0090, 3.2×
+  the spread. Two planes of check geometry bought the KL by flattening; the
+  third buys it by ranking better.
 - **The enemy king's attack zone pays.** `checks` adds two planes — whether the
   side to move is in check, and the squares from which the enemy king can be
   attacked — and moves KL 2.77 spreads for 128 parameters per plane. Its top-1
@@ -32,11 +39,12 @@ the four-run 48k spread measured here, 0.0195.
 
 ## What this does not settle
 
-One seed per arm, screened at 0.67 epochs. The two winners differ in kind —
-`checks` is geometry about the enemy king, `see` is material judgement about
-captures — and at this budget they cannot be ordered confidently (2.77× against
-1.09× is one noisy seed apart). The full recipe takes `checks`, with `see` as the
-fallback if it does not survive 2.88M samples.
+One seed per arm, screened at 0.67 epochs. `checks` moves KL furthest but the
+rule records it as bought by hedging, so the arm the gate makes a result is
+`see` (all three columns up, 1.09× the spread). `see` is therefore the one
+carried to the top budget; `checks` was measured there too, and its recovery of
+top-1 at 2.88M samples does not retroactively make the 48,000-sample screen a
+result.
 
 ## Where `checks` gains
 

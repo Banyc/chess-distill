@@ -775,10 +775,23 @@ chess-distill plot --curve docs/runs/checks-buckets.csv \
   records.
 - The three columns rank runs by agreement with the teacher's distribution, so a
   gate result means the measurements moved.
+- The arm the gate made a result is `72k-single-48k-see`: all three columns rise,
+  1.09× the 48,000-sample spread. `checks` moves KL further (2.8×) but the gate
+  records it as bought by hedging, so `see` is the one carried to the top budget.
+- `discovered` is the third plane of that group — the pieces whose departure
+  uncovers a check — and it is the strongest screen measured here: 1.4011, top-1
+  +0.0100, overlap +0.0090, 3.2× the spread, all three columns up. It is carried
+  to the top budget alongside `see`.
+- `src/board` is outside this record's arm work and its changes did not come from
+  it: `mv::mirror_index` and `position::mirror180` arrived with the symmetry
+  feature that was merged from the encoding workspace
+  (`20d2fd3 model, train: a plane mask, self-distilled targets, and
+  symmetry-mirrored batches`). Every plane group in this record touches
+  `src/encode` only.
 - The 34-plane encoding is measured once at the top of the curve, on the best
   line's own schedule. Its size at other budgets rests on the 48,000-sample
   screens, one seed each.
-- Two arms at the top budget have no result recorded: the tied second pass
-  (`full-792k-loop`) and `d_model` 192 with five layers and twelve heads
-  (`full-792k-wide`). Neither carries a verdict, and nothing above depends on
-  them.
+- Both top-budget capacity arms carry verdicts in `gates.md`: the tied second
+  pass (`full-792k-loop`, 1.0493) and `d_model` 192 with five layers and twelve
+  heads (`full-792k-wide`, 1.0363) are each inside the spread against the
+  34-plane line (1.0252), on all three columns and on the wrong side of each.
