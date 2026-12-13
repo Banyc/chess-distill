@@ -26,3 +26,9 @@ resumed:    cycles 1-5 ran from 11:48 with the workspace's own binary. A release
             without the `gpu` feature removed the subcommand mid-run, so c6 and the slow tail were
             started again from c5/final with a copy of the gpu-enabled binary kept at /tmp/bin, which
             no later build of the workspace can overwrite. No step was repeated: c1-c5 are the originals.
+eval.txt:   positions 2000 loss 1.9172 entropy 0.8809 kl 1.0363 overlap 0.2731 top1 0.4870 value 0.1001
+verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.2789) this is
+            kl +0.0111 = 0.29x the 0.0389 spread, top-1 -0.0085, overlap -0.0058. Inside the spread on
+            all three columns and on the wrong side of each: at the winning recipe's sample count,
+            2.68x the parameters do not pay. Capacity is not the lever at 2.88M samples any more than
+            it was at 768k, which is the second measurement of the same negative.
