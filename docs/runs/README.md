@@ -4,6 +4,13 @@ Which levers buy held-out KL? One holdout, one change per run: steps, data
 volume, capacity, the position encoding, the one-ply facts, schedule shape,
 lookahead and attention.
 
+The best line is `792k-slow-2880k-p34`: **KL 1.0252**, top-1 0.4950, overlap
+0.2789 on the holdout, 0.144 nats above the floor `H(p) = 0.8809`. It is 792,000
+positions at 3.64 epochs and 2,880,000 samples through the ladder and its slow
+tail, with the 34-plane encoding and no search — 0.1420 better than the same
+schedule with 26 planes, 3.65× the spread. The rest of this file is how each
+lever was measured and what it cost.
+
 ## Design
 
 - **Holdout**: 2,000 positions, Stockfish depth 10, MultiPV 4, seed 2, the first
@@ -569,12 +576,13 @@ record against the measured **0.0195** spread (`gates.md`):
 
 The 34-plane run at 792,000 positions landed after the screens — not the
 batch-128 recipe, which is 1.3664 and 5.1 spreads worse — and it is the one arm
-in this record whose lever was still paying at the top of the budget curve. The
-34-plane encoding on the best line's own ladder-then-slow-tail schedule, 2,880,000 samples, no lookahead, reaches **1.0252** against the
-26-plane line's 1.1672: −0.1420, 3.65× the 0.0389 spread, with top-1 0.4515 →
-0.4950 and overlap 0.2509 → 0.2789 both rising. Under the gate that is a
-result, not a hedge, and it is free at inference: eight more planes, nothing
-added to the search.
+in this record whose lever was still paying at the top of the budget curve.
+`792k-slow-2880k-p34` runs the best line's own ladder-then-slow-tail schedule,
+2,880,000 samples, no lookahead, and reaches **1.0252** against the 26-plane
+line's 1.1672: −0.1420, 3.65× the 0.0389 spread, with top-1 0.4515 → 0.4950 and
+overlap 0.2509 → 0.2789 both rising. Under the gate that is a result, not a
+hedge, and it is free at inference: eight more planes, nothing added to the
+search.
 
 ![the 34-plane encoding against the 26-plane line at the top of the budget](figures/fig-claim-exploit.svg) Details: `plane-groups.md`, `attention-arms.md`, `diagnostics.md`,
 `gates.md`.
