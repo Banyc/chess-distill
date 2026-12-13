@@ -1,0 +1,1 @@
+positions 2000 loss 1.9302 entropy 0.8809 kl 1.0493 overlap 0.2748 top1 0.5015 value 0.0906

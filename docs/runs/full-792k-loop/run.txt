@@ -22,3 +22,9 @@ baseline:   the like-for-like reference is the 34-plane 792k run
             01:01: kl 1.0252, top1 0.4955, overlap 0.2789. The 26-plane best line is 1.1672.
             The gate at 792k is 0.0389, so this arm is a result only below kl 0.9863 with top-1
             and overlap not falling.
+eval.txt:   positions 2000 loss 1.9302 entropy 0.8809 kl 1.0493 overlap 0.2748 top1 0.5015 value 0.0906
+verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.2789) this is
+            kl +0.0241 = 0.62x the 0.0389 spread, top-1 +0.0060, overlap -0.0041. KL and overlap land
+            on the wrong side inside the spread, so the gate records it as inside the spread: tying the
+            stack twice does not pay at 2.88M samples. It is the third independent negative for the
+            hop hypothesis, after the 48k screen (+0.0252) and the pins plane (+0.0286).
