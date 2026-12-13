@@ -17,3 +17,15 @@ data:       this workspace has no data/ or checkpoints/ of its own, both being i
 device:     burn's Vulkan backend on the integrated GPU; the train configs' device field names it.
 samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
 note:       the winning screen arm at the full recipe: the facts encoding plus the enemy king's attack zone and the in-check bit (36 planes). The baseline is 792k-slow-2880k's kl 1.1672, the gate 0.0389.
+baseline:   the like-for-like reference is the 34-plane 792k run
+            (checkpoints/792k-slow-2880k-p34/c7/final), scored read-only on holdout-d10-2k at
+            01:01: kl 1.0252, top1 0.4955, overlap 0.2789. The 26-plane best line is 1.1672.
+            The gate at 792k is 0.0389, so this arm is a result only below kl 0.9863 with top-1
+            and overlap not falling.
+eval.txt:   positions 2000 loss 1.8805 entropy 0.8809 kl 0.9996 overlap 0.2859 top1 0.5060 value 0.0915
+verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.2789) this is
+            kl -0.0256 = 0.66x the 0.0389 spread, top-1 +0.0105, overlap +0.0070. All three columns
+            move the right way, which rules out hedging, but KL lands inside the spread: the gate
+            records it as inside the spread, not a result. The checks group separates at 48,000
+            samples (2.77x the 48k spread) and not at 2.88M, which is what a small effect does when
+            the bigger budget closes the gap.

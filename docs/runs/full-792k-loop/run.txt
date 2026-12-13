@@ -17,3 +17,8 @@ data:       this workspace has no data/ or checkpoints/ of its own, both being i
 device:     burn's Vulkan backend on the integrated GPU; the train configs' device field names it.
 samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
 note:       the tied second pass at the full recipe: the four-layer stack run twice with the same parameters, no new names.
+baseline:   the like-for-like reference is the 34-plane 792k run
+            (checkpoints/792k-slow-2880k-p34/c7/final), scored read-only on holdout-d10-2k at
+            01:01: kl 1.0252, top1 0.4955, overlap 0.2789. The 26-plane best line is 1.1672.
+            The gate at 792k is 0.0389, so this arm is a result only below kl 0.9863 with top-1
+            and overlap not falling.
