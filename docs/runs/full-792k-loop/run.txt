@@ -28,3 +28,6 @@ verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.27
             on the wrong side inside the spread, so the gate records it as inside the spread: tying the
             stack twice does not pay at 2.88M samples. It is the third independent negative for the
             hop hypothesis, after the 48k screen (+0.0252) and the pins plane (+0.0286).
+moved:      after the run the checkpoints were copied to the default workspace, so
+            checkpoints/full-792k-loop/ is where the weights are; the copy there re-scored to the same
+            eval.txt line.

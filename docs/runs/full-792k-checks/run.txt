@@ -34,3 +34,6 @@ verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.27
             records it as inside the spread, not a result. The checks group separates at 48,000
             samples (2.77x the 48k spread) and not at 2.88M, which is what a small effect does when
             the bigger budget closes the gap.
+moved:      after the run the checkpoints were copied to the default workspace, so
+            checkpoints/full-792k-checks/ is where the weights are; the copy there re-scored to the same
+            eval.txt line.
