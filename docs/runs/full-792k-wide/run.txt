@@ -22,3 +22,7 @@ baseline:   the like-for-like reference is the 34-plane 792k run
             01:01: kl 1.0252, top1 0.4955, overlap 0.2789. The 26-plane best line is 1.1672.
             The gate at 792k is 0.0389, so this arm is a result only below kl 0.9863 with top-1
             and overlap not falling.
+resumed:    cycles 1-5 ran from 11:48 with the workspace's own binary. A release build of that same path
+            without the `gpu` feature removed the subcommand mid-run, so c6 and the slow tail were
+            started again from c5/final with a copy of the gpu-enabled binary kept at /tmp/bin, which
+            no later build of the workspace can overwrite. No step was repeated: c1-c5 are the originals.
