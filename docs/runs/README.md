@@ -522,11 +522,12 @@ is exactly the best line's advantage.
 The lever that still pays is the encoding, and it is free at inference; the
 lookahead pays only if the search runs, and it then costs about nine steps'
 encoder work per move. The 48,000-sample screens put the later questions on
-record against the measured **0.0195** spread (`gates.md`):
+record against the measured **0.0195** spread — four draws on one path, 1.4635,
+1.4652, 1.4776 and 1.4830 (`gates.md`):
 
-- **Attention does not separate.** The pair-bias arm is +0.0109 nats and the
-  tied loop +0.0252 against the plain control, 0.56× and 1.29× the spread; the
-  loop is worse than the spread, in the direction of a loss.
+- **Attention does not separate.** The pair-bias arm is 1.4744 (+0.0109, 0.56×) and
+  the tied loop 1.4887 (+0.0252, 1.29×) against the plain control's 1.4635 /
+  0.4170 / 0.2163; the loop is worse than the spread, in the direction of a loss.
 
   ![pair bias and tied loop against the plain control](figures/fig-claim-attention.svg)
 
@@ -556,19 +557,30 @@ record against the measured **0.0195** spread (`gates.md`):
   ![material only against the attack maps](figures/fig-claim-split.svg)
 
 - **`see` is the one one-ply group that clears the gate.** `checks` does not: its
-  KL falls 2.8 spreads but top-1 falls 0.0015 with it, which is the trade the gate
-  exists to refuse — the KL is bought by flattening the peak toward the teacher's
-  tail. `king`, `rays` and `pins` are inside the spread or worse.
+  KL falls 2.8 spreads (1.4094) but top-1 falls 0.0015 with it, which is the trade
+  the gate exists to refuse — the KL is bought by flattening the peak toward the
+  teacher's tail. The five groups, against the plain control's 1.4635 / 0.4170 /
+  0.2163:
+
+  | group | planes | KL | top-1 | overlap | ΔKL | × spread |
+  |---|---|---|---|---|---|---|
+  | `checks` | 36 | 1.4094 | 0.4155 | 0.2242 | −0.0541 | 2.8× |
+  | `see` | 35 | 1.4423 | 0.4260 | 0.2236 | −0.0212 | 1.09× |
+  | `king` | 36 | 1.4662 | 0.4145 | 0.2214 | +0.0027 | 0.14× |
+  | `rays` | 42 | 1.4827 | 0.4070 | 0.2235 | +0.0192 | 0.99× |
+  | `pins` | 35 | 1.4921 | 0.4085 | 0.2156 | +0.0286 | 1.47× |
 
   ![the five one-ply plane groups](figures/fig-claim-groups.svg)
 
-- **The residual is not a global temperature.** The sweep bottoms out at the
-  model's own scale; every tau in 0.5–2.0 is worse.
+- **The residual is not a global temperature.** On `792k-slow-2880k` the sweep
+  bottoms out at the model's own scale, 1.1672 at tau 1.0, and every other value
+  in 0.5–2.0 is worse (1.1928 at 0.85, 1.4304 at 2.0; `diagnostics.md`).
 
   ![holdout KL against tau](figures/fig-temperature.svg)
 
-- **The quartiles want opposite temperatures.** Sharpening wins the sharp
-  quartile and flattening wins the flat one, and each costs the other three.
+- **The quartiles want opposite temperatures.** On the same checkpoint,
+  sharpening wins the sharpest quartile and flattening wins the flattest, and
+  each costs the other three.
 
   ![holdout KL against teacher entropy at tau 0.7, 1.0 and 1.5](figures/fig-buckets.svg)
 
@@ -635,6 +647,22 @@ One further lever pays and cannot ship. The 64-candidate one-ply search reaches 
 through breadth, 10.8× the spread, but the same weights with the search removed
 score 1.5976: the policy learned to rely on a rescoring step, so the gain
 belongs to the searcher and a single forward pass does not carry it.
+
+## The label's own noise
+
+The corpus is mostly depth 8 and the holdout is depth 10, so a student can be
+right about chess and still disagree with the teacher it is scored against. On
+the same 2,000 positions the two teachers are **0.4014** nats apart (0.3795 the
+other way, `noise-floor/gap.txt`), they name the same best move on 0.6898 of the
+positions, and each puts about 10% of its mass on a move the other does not
+report at MultiPV 4.
+
+That floor is where most of the best line's remaining distance sits. Scored
+against the depth-8 teacher instead of depth 10, its KL *rises*, 1.1672 →
+1.1902 — 0.0230, 0.6× the 0.0389 spread (`holdout-teacher-scored/`). It is
+nearer to neither teacher than the teachers are to each other, so which labels
+it is scored on barely moves the number: the label-depth mismatch is not what
+limits the student, and 0.77 nats of its 1.1672 is its own.
 
 ## Files
 
@@ -720,6 +748,9 @@ for claim in capacity depth encoding merge fixed-budget confound repetition \
         --out "docs/runs/figures/fig-claim-$claim.svg"
 done
 
+# the teacher gap: how far apart two label sets are on the same positions
+chess-distill teacher-gap --a data/holdout-d10-2k --b data/holdout-d8-same
+
 # the two readings whose x is not a sample count
 chess-distill plot --curve docs/runs/diagnostics-temperature.csv \
     --xlabel tau --ylabel 'holdout kl' \
@@ -747,3 +778,7 @@ chess-distill plot --curve docs/runs/checks-buckets.csv \
 - The 34-plane encoding is measured once at the top of the curve, on the best
   line's own schedule. Its size at other budgets rests on the 48,000-sample
   screens, one seed each.
+- Two arms at the top budget have no result recorded: the tied second pass
+  (`full-792k-loop`) and `d_model` 192 with five layers and twelve heads
+  (`full-792k-wide`). Neither carries a verdict, and nothing above depends on
+  them.
