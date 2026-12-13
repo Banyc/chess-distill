@@ -64,6 +64,49 @@ pub fn in_check(pos: &Position) -> bool {
     !pos.checkers().is_empty()
 }
 
+/// The side-to-move pieces whose departure would uncover a check: each one is
+/// the only piece between one of its own sliders and the opposing king.
+///
+/// Moving such a piece without moving the king to safety gives check, so the
+/// plane is the discovered-check half of the check geometry: `checking_squares`
+/// says where a check comes from, this says which move opens one.
+pub fn discovered_checkers(pos: &Position) -> Bitboard {
+    let board = pos.board();
+    let turn = pos.turn();
+    let Some(king) = board.king_of(!turn) else {
+        return Bitboard::EMPTY;
+    };
+    let own = board.by_color(turn);
+    let sliders = own & (board.rooks_and_queens() | board.bishops_and_queens());
+    let mut uncover = Bitboard::EMPTY;
+    for slider in sliders {
+        let Some(piece) = board.piece_at(slider) else {
+            continue;
+        };
+        if !attacks::ray(king, slider).contains(slider) {
+            continue;
+        }
+        let between = attacks::between(king, slider) & board.occupied();
+        if between.count() != 1 {
+            continue;
+        }
+        let Some(blocker) = between.first() else {
+            continue;
+        };
+        if !own.contains(blocker) {
+            continue;
+        }
+        // The slider has to be able to reach the king along that line: a rook
+        // on a diagonal does not discover anything.
+        let orthogonal = king.file() == slider.file() || king.rank() == slider.rank();
+        let allowed = if orthogonal { Role::Rook } else { Role::Bishop };
+        if piece.role == allowed || piece.role == Role::Queen {
+            uncover |= Bitboard::from_square(blocker);
+        }
+    }
+    uncover
+}
+
 /// The squares from which the opposing king is attacked: the rook, bishop,
 /// knight, pawn and king geometry around it, cut by the current blockers.
 ///
@@ -246,6 +289,29 @@ mod tests {
 
         let checked = from_fen("4k3/4R3/8/8/8/8/8/4K3 b - - 0 1").unwrap();
         assert!(in_check(&checked));
+    }
+
+    #[test]
+    fn a_piece_owning_the_line_to_the_enemy_king_uncoveres_a_check() {
+        // A knight on e5 blocks its own rook on e2 from the enemy king on e8:
+        // moving it anywhere that keeps the file open discovers check.
+        let blocked = from_fen("4k3/8/8/4N3/8/8/4R3/4K3 w - - 0 1").unwrap();
+        let uncover = discovered_checkers(&blocked);
+        assert!(uncover.contains(Square::E5), "{uncover:?}");
+        assert_eq!(uncover.count(), 1);
+
+        // With the slider off the king's line there is nothing to uncover.
+        let apart = from_fen("4k3/8/8/8/8/8/R7/4K3 w - - 0 1").unwrap();
+        assert!(discovered_checkers(&apart).is_empty());
+
+        // An enemy piece on the line is not ours to move, so it discovers nothing.
+        let theirs = from_fen("4k3/8/8/4n3/8/8/4R3/4K3 w - - 0 1").unwrap();
+        assert!(discovered_checkers(&theirs).is_empty());
+
+        // A rook that cannot reach the king along that line discovers nothing:
+        // here the bishop on f1 shares only a diagonal with the enemy king.
+        let diagonal = from_fen("3k4/8/8/8/8/8/3B4/3K4 w - - 0 1").unwrap();
+        assert!(discovered_checkers(&diagonal).is_empty());
     }
 
     #[test]

@@ -72,6 +72,9 @@ pub enum Encoding {
     /// Facts plus whether the side to move is in check and the squares from
     /// which its moves attack the opposing king.
     Checks,
+    /// `Checks` plus the side-to-move pieces whose departure uncovers a check,
+    /// which is the discovered-check half of the same geometry.
+    Discovered,
     /// Facts plus the signed swap-list value of every capture the side to move
     /// can make.
     See,
@@ -83,11 +86,12 @@ pub enum Encoding {
 
 impl Encoding {
     /// Every encoding, so the names and the parser cannot drift.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Placement,
         Self::Facts,
         Self::Pins,
         Self::Checks,
+        Self::Discovered,
         Self::See,
         Self::King,
         Self::Rays,
@@ -100,6 +104,7 @@ impl Encoding {
             Self::Facts => "facts",
             Self::Pins => "pins",
             Self::Checks => "checks",
+            Self::Discovered => "discovered",
             Self::See => "see",
             Self::King => "king",
             Self::Rays => "rays",
@@ -126,6 +131,7 @@ impl Encoding {
             Self::Facts => ALL_PLANES,
             Self::Pins | Self::See => ALL_PLANES + 1,
             Self::Checks | Self::King => ALL_PLANES + 2,
+            Self::Discovered => ALL_PLANES + 3,
             Self::Rays => ALL_PLANES + groups::DIRECTIONS.len(),
         }
     }
@@ -302,12 +308,15 @@ pub fn encode_into(pos: &Position, out: &mut [f32], encoding: Encoding) {
     // over the encoding's width, so a group's planes are selectable the same way.
     match encoding {
         Encoding::Pins => mark(out, PLANE_GROUP_FIRST, groups::pins(pos)),
-        Encoding::Checks => {
+        Encoding::Checks | Encoding::Discovered => {
             if groups::in_check(pos) {
                 let in_check = PLANE_GROUP_FIRST * BOARD_SQUARES;
                 out[in_check..in_check + BOARD_SQUARES].fill(1.0);
             }
             mark(out, PLANE_GROUP_FIRST + 1, groups::checking_squares(pos));
+            if encoding == Encoding::Discovered {
+                mark(out, PLANE_GROUP_FIRST + 2, groups::discovered_checkers(pos));
+            }
         }
         Encoding::See => {
             let swings = groups::see_swing(pos);
