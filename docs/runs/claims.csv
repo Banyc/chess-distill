@@ -52,3 +52,5 @@ groups,pins planes at 48k samples,1.4921,1.4635
 
 # The 34-plane encoding on the best line's own schedule, at the top of the budget curve.
 exploit,34 planes at 2880k samples,1.0252,1.1672
+# The checks group added to the 34-plane encoding, at the top of the curve.
+exploit,checks planes added at 2880k samples,0.9996,1.0252

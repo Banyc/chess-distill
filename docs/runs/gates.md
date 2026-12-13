@@ -76,6 +76,8 @@ so the table holds the numbers every verdict is computed from.
 | `792k-ladder-2496k` | 1.2275 | 0.4290 | 0.2366 | — | — | — | — | — | reference: the six-cycle ladder at 2,496,000 samples |
 | `792k-slow-2880k` | 1.1672 | 0.4515 | 0.2509 | — | — | — | — | — | reference: the best line |
 | `792k-slow-2880k` | 1.1672 | 0.4515 | 0.2509 | `792k-ladder-2496k` | −0.0603 | 1.55× | +0.0225 | +0.0143 | **gate: result** — the slow tail pays: the same ladder, one more cycle, and all three columns rise |
+| `full-792k-checks` | 0.9996 | 0.5060 | 0.2859 | `792k-slow-2880k-p34` | −0.0256 | 0.66× | +0.0110 | +0.0070 | **gate: inside the spread** — the checks group adds nothing the spread can see at this budget |
+| `full-792k-checks` | 0.9996 | 0.5060 | 0.2859 | `792k-slow-2880k` | −0.1676 | 4.3× | +0.0545 | +0.0350 | **gate: result** — over the 26-plane line, and it is the cheapest of the two additions |
 
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL

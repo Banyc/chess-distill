@@ -4,12 +4,15 @@ Which levers buy held-out KL? One holdout, one change per run: steps, data
 volume, capacity, the position encoding, the one-ply facts, schedule shape,
 lookahead and attention.
 
-The best line is `792k-slow-2880k-p34`: **KL 1.0252**, top-1 0.4950, overlap
-0.2789 on the holdout, 0.144 nats above the floor `H(p) = 0.8809`. It is 792,000
+The best line is `full-792k-checks`: **KL 0.9996**, top-1 0.5060, overlap
+0.2859 on the holdout, 0.119 nats above the floor `H(p) = 0.8809`. It is 792,000
 positions at 3.64 epochs and 2,880,000 samples through the ladder and its slow
-tail, with the 34-plane encoding and no search — 0.1420 better than the same
-schedule with 26 planes, 3.65× the spread. The rest of this file is how each
-lever was measured and what it cost.
+tail, with the 36-plane encoding and no search. The last lever the gate calls a
+result is the 34-plane encoding it builds on — `792k-slow-2880k-p34`, KL 1.0252,
+0.1420 better than the same schedule with 26 planes, 3.65× the spread. The
+`checks` group adds a further 0.0256, 0.66× of a spread, which the gate records
+as inside the spread. The rest of this file is how each lever was measured and
+what it cost.
 
 ## Design
 
@@ -584,6 +587,16 @@ overlap 0.2509 → 0.2789 both rising. Under the gate that is a result, not a
 hedge, and it is free at inference: eight more planes, nothing added to the
 search.
 
+`full-792k-checks` adds the `checks` group to those planes — 36 in all — and runs
+the same schedule: **0.9996**, top-1 0.5060, overlap 0.2859, the lowest holdout
+KL measured here. It is −0.0256 against the 34-plane line, 0.66× the spread, so
+the gate records it inside the spread: all three columns move the right way, and
+KL is too small at this budget to separate from a seed. The `checks` group
+separates at 48,000 samples (0.0541, 2.8× the spread) and not at 2,880,000,
+which is what a small effect does as the budget closes the gap.
+
+![the exploit run's training loss, seven cycles](figures/fig-loss-exploit.svg)
+
 ![the 34-plane encoding against the 26-plane line at the top of the budget](figures/fig-claim-exploit.svg) Details: `plane-groups.md`, `attention-arms.md`, `diagnostics.md`,
 `gates.md`.
 
@@ -593,7 +606,7 @@ playing strength.
 
 ## The levers, ranked
 
-The best line is 1.0252, 0.144 nats above the floor `H(p) = 0.8809`. Five levers
+The best line is 0.9996, 0.119 nats above the floor `H(p) = 0.8809`. Five levers
 moved it, in the order they paid, each read against the spread at its own budget:
 
 | lever | arm | KL | reference | ΔKL | × spread | gate |
@@ -603,6 +616,7 @@ moved it, in the order they paid, each read against the spread at its own budget
 | the same planes at the top of the curve | `792k-slow-2880k-p34` | 1.0252 | 1.1672 | −0.1420 | 3.65× | result |
 | a slow tail on the ladder | `792k-slow-2880k` | 1.1672 | 1.2275 | −0.0603 | 1.55× | result |
 | more samples on one corpus | `72k-slow-1152k` | 1.5675 | 1.5963 | −0.0288 | 1.09× | inside the spread |
+| the `checks` group at that budget | `full-792k-checks` | 0.9996 | 1.0252 | −0.0256 | 0.66× | inside the spread |
 
 The corpus is the largest single buy and the encoding is the cheapest: eight
 planes, in the input, nothing searched. Everything else measured here costs more
@@ -617,7 +631,7 @@ to 4.2641, and planes of material alone are 0.2188 worse than the 34-plane
 encoding they were meant to explain. Neither the teacher's depth (0.23×) nor
 more corpus past 792,000 positions (0.70×) separates from a seed.
 
-One lever pays and cannot ship. The 64-candidate one-ply search reaches 1.2619
+One further lever pays and cannot ship. The 64-candidate one-ply search reaches 1.2619
 through breadth, 10.8× the spread, but the same weights with the search removed
 score 1.5976: the policy learned to rely on a rescoring step, so the gain
 belongs to the searcher and a single forward pass does not carry it.
@@ -676,9 +690,12 @@ chess-distill train --data data/corpus-72k --model-config configs/model/wide.tom
     --train-config docs/runs/72k-d256-192k-pre/train.toml --out checkpoints/72k-d256-192k-pre
 chess-distill eval --data data/holdout-d10-2k --checkpoint checkpoints/72k-ladder-192k-pre/final
 
-# figures: one run's history, the ladder comparison, and the scaling curve
+# figures: one run's history, the ladder comparison, the exploit's seven cycles,
+# and the scaling curve
 chess-distill plot --run docs/runs/792k-ladder-2496k \
     --out docs/runs/figures/fig-loss-792k-ladder.svg
+chess-distill plot --run docs/runs/full-792k-checks \
+    --out docs/runs/figures/fig-loss-exploit.svg
 chess-distill plot --run docs/runs/552k-slow-1744k --run docs/runs/792k-ladder-2496k \
     --run docs/runs/792k-d256-2496k --run docs/runs/792k-ladder-2496k-seed2 \
     --out docs/runs/figures/fig-loss-ladder.svg

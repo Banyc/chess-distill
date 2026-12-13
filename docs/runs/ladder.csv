@@ -59,3 +59,5 @@
 72k-single-48k-king,72000,48000,0.67,1.4662,0.2214,0.4145,0.1618
 72k-single-48k-rays,72000,48000,0.67,1.4827,0.2235,0.4070,0.1706
 72k-single-48k-la64-plain,72000,48000,0.67,1.5976,0.1514,0.3905,0.2117
+# The checks group at the top of the budget curve, against the 34-plane line.
+full-792k-checks,792000,2880000,3.64,0.9996,0.2859,0.5060,0.0915

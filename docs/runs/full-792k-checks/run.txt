@@ -22,7 +22,12 @@ baseline:   the like-for-like reference is the 34-plane 792k run
             01:01: kl 1.0252, top1 0.4955, overlap 0.2789. The 26-plane best line is 1.1672.
             The gate at 792k is 0.0389, so this arm is a result only below kl 0.9863 with top-1
             and overlap not falling.
-eval.txt:   positions 2000 loss 1.8805 entropy 0.8809 kl 0.9996 overlap 0.2859 top1 0.5060 value 0.0915
+eval.txt:   holdout-d10-2k positions 2000 loss 1.8805 entropy 0.8809 kl 0.9996 overlap 0.2859 top1 0.5060 value 0.0915
+            holdout-d8-2k  positions 2000 loss 1.9069 entropy 0.8795 kl 1.0274 overlap 0.2833 top1 0.5075 value 0.0891
+            both lines scored read-only on the CPU evaluator against the sibling checkout's
+            checkpoints/full-792k-checks/slow/final, after the run completed.
+metrics:    the seven cycles' histories concatenated with cumulative step numbers, 90,000
+            rows, so the arm plots as one run.
 verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.2789) this is
             kl -0.0256 = 0.66x the 0.0389 spread, top-1 +0.0105, overlap +0.0070. All three columns
             move the right way, which rules out hedging, but KL lands inside the spread: the gate
