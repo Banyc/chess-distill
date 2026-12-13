@@ -307,7 +307,7 @@ pub fn train(
                     .context("no usable training data: every shard record was skipped")?
             }
         };
-        let (planes, batch) = prepare_batch(&net, batch, &config, &device)?;
+        let (planes, batch) = prepare_batch(&net, batch, config, &device)?;
         let count = batch.len();
         let lr = schedule::learning_rate(config, step);
         let (logits, values) = net.forward_batch(&planes, &batch.legal, &batch.positions)?;

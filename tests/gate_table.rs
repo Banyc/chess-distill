@@ -98,7 +98,7 @@ fn gate() -> (String, Vec<Row>) {
 }
 
 /// `run,corpus,samples,epochs,kl,overlap,top1,value`, one row per measured line.
-fn ladder() -> HashMap<String, (f64, f64)> {
+fn ladder() -> HashMap<String, (f64, f64, f64, f64)> {
     let text = record("docs/runs/ladder.csv");
     let mut map = HashMap::new();
     for line in text.lines() {
@@ -107,13 +107,18 @@ fn ladder() -> HashMap<String, (f64, f64)> {
             continue;
         }
         let cells: Vec<&str> = line.split(',').map(str::trim).collect();
-        if cells.len() < 5 {
+        if cells.len() < 8 {
             continue;
         }
-        let (Ok(samples), Ok(kl)) = (cells[2].parse::<f64>(), cells[4].parse::<f64>()) else {
+        let (Ok(samples), Ok(kl), Ok(overlap), Ok(top1)) = (
+            cells[2].parse::<f64>(),
+            cells[4].parse::<f64>(),
+            cells[5].parse::<f64>(),
+            cells[6].parse::<f64>(),
+        ) else {
             continue;
         };
-        map.insert(cells[0].to_string(), (samples, kl));
+        map.insert(cells[0].to_string(), (samples, kl, overlap, top1));
     }
     map
 }
@@ -199,10 +204,9 @@ fn every_verdict_follows_from_the_rule() {
                     row.line
                 )
             });
-        let samples = ladder
+        let (samples, _, _, _) = *ladder
             .get(&row.arm)
-            .unwrap_or_else(|| panic!("line {}: `{}` is not in ladder.csv", row.line, row.arm))
-            .0;
+            .unwrap_or_else(|| panic!("line {}: `{}` is not in ladder.csv", row.line, row.arm));
         let spread = spread(samples);
 
         let delta_kl = row.kl - baseline;
@@ -249,7 +253,7 @@ fn the_tables_agree_with_each_other_and_with_the_records() {
     let (_, rows) = gate();
     let ladder = ladder();
     for row in &rows {
-        let (_, kl) = *ladder
+        let (_, kl, overlap, top1) = *ladder
             .get(&row.arm)
             .unwrap_or_else(|| panic!("`{}` has a verdict but no row in ladder.csv", row.arm));
         assert!(
@@ -257,6 +261,18 @@ fn the_tables_agree_with_each_other_and_with_the_records() {
             "`{}`: ladder.csv says {kl}, the gate table {}",
             row.arm,
             row.kl
+        );
+        assert!(
+            (overlap - row.overlap).abs() < 1e-3,
+            "`{}`: ladder.csv says overlap {overlap}, the gate table {}",
+            row.arm,
+            row.overlap
+        );
+        assert!(
+            (top1 - row.top1).abs() < 1e-3,
+            "`{}`: ladder.csv says top-1 {top1}, the gate table {}",
+            row.arm,
+            row.top1
         );
         let eval = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("docs/runs")
