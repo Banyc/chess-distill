@@ -10,17 +10,17 @@
 <rect width="100%" height="100%" fill="#ffffff"/>
 <text class="title" x="480" y="28" text-anchor="middle">holdout kl against epochs</text>
 <line class="grid" x1="78" y1="478.0" x2="932" y2="478.0"/>
-<text class="tick" x="70" y="482.0" text-anchor="end">0.766</text>
+<text class="tick" x="70" y="482.0" text-anchor="end">0.966</text>
 <line class="grid" x1="78" y1="393.6" x2="932" y2="393.6"/>
-<text class="tick" x="70" y="397.6" text-anchor="end">1.518</text>
+<text class="tick" x="70" y="397.6" text-anchor="end">1.138</text>
 <line class="grid" x1="78" y1="309.2" x2="932" y2="309.2"/>
-<text class="tick" x="70" y="313.2" text-anchor="end">2.269</text>
+<text class="tick" x="70" y="313.2" text-anchor="end">1.311</text>
 <line class="grid" x1="78" y1="224.8" x2="932" y2="224.8"/>
-<text class="tick" x="70" y="228.8" text-anchor="end">3.020</text>
+<text class="tick" x="70" y="228.8" text-anchor="end">1.483</text>
 <line class="grid" x1="78" y1="140.4" x2="932" y2="140.4"/>
-<text class="tick" x="70" y="144.4" text-anchor="end">3.772</text>
+<text class="tick" x="70" y="144.4" text-anchor="end">1.655</text>
 <line class="grid" x1="78" y1="56.0" x2="932" y2="56.0"/>
-<text class="tick" x="70" y="60.0" text-anchor="end">4.523</text>
+<text class="tick" x="70" y="60.0" text-anchor="end">1.828</text>
 <line class="grid" x1="78.0" y1="56" x2="78.0" y2="478"/>
 <text class="tick" x="78.0" y="498.0" text-anchor="middle">0.0</text>
 <line class="grid" x1="220.3" y1="56" x2="220.3" y2="478"/>
@@ -35,63 +35,62 @@
 <text class="tick" x="789.7" y="498.0" text-anchor="middle">17.8</text>
 <line class="grid" x1="932.0" y1="56" x2="932.0" y2="478"/>
 <text class="tick" x="932.0" y="498.0" text-anchor="middle">21.3</text>
-<polyline class="trend" stroke="#1f6feb" points="206.3,372.6 719.5,365.4"/>
-<circle cx="206.3" cy="372.6" r="3.5" fill="#1f6feb"/>
-<circle cx="719.5" cy="365.4" r="3.5" fill="#1f6feb"/>
-<polyline class="trend" stroke="#d1495b" points="104.9,375.7 186.3,376.0 290.5,384.4 507.0,384.8 719.5,388.0 932.0,385.5"/>
-<circle cx="104.9" cy="375.7" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="400.8" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="398.8" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="399.7" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="397.5" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="398.1" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="399.5" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="397.9" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="395.4" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="391.6" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="85.1" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="376.2" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="399.5" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="398.4" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="396.8" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="394.8" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="422.3" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="398.1" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="396.5" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="405.7" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="402.0" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="399.4" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="397.5" r="3.5" fill="#d1495b"/>
-<circle cx="104.9" cy="384.6" r="3.5" fill="#d1495b"/>
-<circle cx="186.3" cy="376.0" r="3.5" fill="#d1495b"/>
-<circle cx="186.3" cy="375.8" r="3.5" fill="#d1495b"/>
-<circle cx="186.3" cy="376.3" r="3.5" fill="#d1495b"/>
-<circle cx="186.3" cy="381.2" r="3.5" fill="#d1495b"/>
-<circle cx="290.5" cy="384.4" r="3.5" fill="#d1495b"/>
-<circle cx="507.0" cy="384.8" r="3.5" fill="#d1495b"/>
-<circle cx="507.0" cy="389.2" r="3.5" fill="#d1495b"/>
-<circle cx="719.5" cy="388.0" r="3.5" fill="#d1495b"/>
-<circle cx="932.0" cy="385.5" r="3.5" fill="#d1495b"/>
-<circle cx="223.9" cy="390.3" r="3.5" fill="#2a9d8f"/>
-<circle cx="223.9" cy="391.3" r="3.5" fill="#8a4fbd"/>
-<polyline class="trend" stroke="#e08a1e" points="102.1,378.1 178.2,390.3 226.3,394.8"/>
-<circle cx="102.1" cy="378.1" r="3.5" fill="#e08a1e"/>
-<circle cx="178.2" cy="390.3" r="3.5" fill="#e08a1e"/>
-<circle cx="178.2" cy="387.3" r="3.5" fill="#e08a1e"/>
-<circle cx="178.2" cy="384.5" r="3.5" fill="#e08a1e"/>
-<circle cx="226.3" cy="394.8" r="3.5" fill="#e08a1e"/>
-<polyline class="trend" stroke="#4a4a4a" points="176.6,395.9 204.7,400.9 258.4,419.4"/>
-<circle cx="176.6" cy="395.9" r="3.5" fill="#4a4a4a"/>
-<circle cx="204.7" cy="400.9" r="3.5" fill="#4a4a4a"/>
-<circle cx="258.4" cy="419.4" r="3.5" fill="#4a4a4a"/>
-<polyline class="trend" stroke="#b0207a" points="204.3,426.2 223.9,432.9"/>
-<circle cx="204.3" cy="426.2" r="3.5" fill="#b0207a"/>
-<circle cx="204.3" cy="421.8" r="3.5" fill="#b0207a"/>
-<circle cx="204.3" cy="394.3" r="3.5" fill="#b0207a"/>
-<circle cx="223.9" cy="432.9" r="3.5" fill="#b0207a"/>
+<polyline class="trend" stroke="#1f6feb" points="206.3,116.6 719.5,85.1"/>
+<circle cx="206.3" cy="116.6" r="3.5" fill="#1f6feb"/>
+<circle cx="719.5" cy="85.1" r="3.5" fill="#1f6feb"/>
+<polyline class="trend" stroke="#d1495b" points="104.9,130.1 186.3,131.4 290.5,167.7 507.0,169.3 719.5,183.4 932.0,172.5"/>
+<circle cx="104.9" cy="130.1" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="239.1" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="230.4" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="234.4" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="224.8" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="227.4" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="233.5" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="226.7" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="215.6" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="199.3" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="132.0" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="233.6" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="229.0" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="222.0" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="213.3" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="333.0" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="227.5" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="220.4" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="260.8" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="244.7" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="233.0" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="225.0" r="3.5" fill="#d1495b"/>
+<circle cx="104.9" cy="168.7" r="3.5" fill="#d1495b"/>
+<circle cx="186.3" cy="131.4" r="3.5" fill="#d1495b"/>
+<circle cx="186.3" cy="130.5" r="3.5" fill="#d1495b"/>
+<circle cx="186.3" cy="132.7" r="3.5" fill="#d1495b"/>
+<circle cx="186.3" cy="153.8" r="3.5" fill="#d1495b"/>
+<circle cx="290.5" cy="167.7" r="3.5" fill="#d1495b"/>
+<circle cx="507.0" cy="169.3" r="3.5" fill="#d1495b"/>
+<circle cx="507.0" cy="188.5" r="3.5" fill="#d1495b"/>
+<circle cx="719.5" cy="183.4" r="3.5" fill="#d1495b"/>
+<circle cx="932.0" cy="172.5" r="3.5" fill="#d1495b"/>
+<circle cx="223.9" cy="193.6" r="3.5" fill="#2a9d8f"/>
+<circle cx="223.9" cy="198.0" r="3.5" fill="#8a4fbd"/>
+<polyline class="trend" stroke="#e08a1e" points="102.1,140.2 178.2,193.6 226.3,213.4"/>
+<circle cx="102.1" cy="140.2" r="3.5" fill="#e08a1e"/>
+<circle cx="178.2" cy="193.6" r="3.5" fill="#e08a1e"/>
+<circle cx="178.2" cy="180.6" r="3.5" fill="#e08a1e"/>
+<circle cx="178.2" cy="168.1" r="3.5" fill="#e08a1e"/>
+<circle cx="226.3" cy="213.4" r="3.5" fill="#e08a1e"/>
+<polyline class="trend" stroke="#4a4a4a" points="176.6,217.8 204.7,239.6 258.4,320.2"/>
+<circle cx="176.6" cy="217.8" r="3.5" fill="#4a4a4a"/>
+<circle cx="204.7" cy="239.6" r="3.5" fill="#4a4a4a"/>
+<circle cx="258.4" cy="320.2" r="3.5" fill="#4a4a4a"/>
+<polyline class="trend" stroke="#b0207a" points="204.3,349.9 223.9,379.4"/>
+<circle cx="204.3" cy="349.9" r="3.5" fill="#b0207a"/>
+<circle cx="204.3" cy="330.8" r="3.5" fill="#b0207a"/>
+<circle cx="204.3" cy="211.0" r="3.5" fill="#b0207a"/>
+<circle cx="223.9" cy="379.4" r="3.5" fill="#b0207a"/>
 <circle cx="223.9" cy="448.9" r="3.5" fill="#b0207a"/>
-<circle cx="223.9" cy="410.6" r="3.5" fill="#b0207a"/>
-<circle cx="223.9" cy="429.9" r="3.5" fill="#6b8e23"/>
+<circle cx="223.9" cy="281.9" r="3.5" fill="#b0207a"/>
+<circle cx="223.9" cy="366.1" r="3.5" fill="#6b8e23"/>
 <circle cx="714" cy="72" r="3.5" fill="#1f6feb"/>
 <text class="tick" x="726" y="76">12,000 positions</text>
 <circle cx="714" cy="90" r="3.5" fill="#d1495b"/>

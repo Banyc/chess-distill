@@ -307,6 +307,10 @@ struct PlotArgs {
     /// Draw only this corpus size (positions) from the scaling table.
     #[arg(long)]
     corpus: Option<usize>,
+    /// Leave a run out of a scaling figure; repeatable, and named by the table's
+    /// `run` column. The table keeps every row; the figure states what it omits.
+    #[arg(long)]
+    exclude: Vec<String>,
     /// Figure title; defaults to a description of the mode.
     #[arg(long)]
     title: Option<String>,
@@ -767,10 +771,7 @@ fn main() -> Result<()> {
                     "epochs" => plot::XAxis::Epochs,
                     other => bail!("--x must be `samples` or `epochs`, not `{other}`"),
                 };
-                let rows: Vec<ScalingRow> = read_scaling(table)?
-                    .into_iter()
-                    .filter(|row| args.corpus.is_none_or(|corpus| row.corpus == corpus))
-                    .collect();
+                let rows: Vec<ScalingRow> = read_scaling(table)?;
                 let points: Vec<plot::ScalingPoint<'_>> = rows
                     .iter()
                     .map(|row| plot::ScalingPoint {
@@ -780,6 +781,18 @@ fn main() -> Result<()> {
                         epochs: row.epochs,
                         kl: row.kl,
                     })
+                    .collect();
+                let (points, unmatched) = plot::without_runs(&points, &args.exclude);
+                if !unmatched.is_empty() {
+                    bail!(
+                        "--exclude names no row of `{}`: {}",
+                        table.display(),
+                        unmatched.join(", ")
+                    );
+                }
+                let points: Vec<plot::ScalingPoint<'_>> = points
+                    .into_iter()
+                    .filter(|point| args.corpus.is_none_or(|corpus| point.corpus == corpus))
                     .collect();
                 let title = args
                     .title

@@ -559,6 +559,29 @@ mod tests {
     }
 
     #[test]
+    fn a_named_run_leaves_the_figure_and_an_unknown_name_is_reported() {
+        let names = ["a", "b", "c"];
+        let points: Vec<ScalingPoint<'_>> = names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| ScalingPoint {
+                name,
+                corpus: 72_000,
+                samples: 48_000.0,
+                epochs: 0.67,
+                kl: 1.0 + index as f64,
+            })
+            .collect();
+        let (kept, unmatched) = without_runs(&points, &["b".to_string(), "z".to_string()]);
+        assert_eq!(
+            kept.iter().map(|point| point.name).collect::<Vec<_>>(),
+            ["a", "c"],
+            "the named run leaves and the rest keep their order"
+        );
+        assert_eq!(unmatched, ["z"], "a name that matches no row is reported");
+    }
+
+    #[test]
     fn titles_and_names_are_escaped() {
         let points = points(3);
         let svg = loss_svg(
@@ -595,6 +618,31 @@ pub enum XAxis {
     Samples,
     /// Epochs, the same samples over the corpus size.
     Epochs,
+}
+
+/// Drops the named runs from a figure, returning the points that remain and the
+/// names that matched no row.
+///
+/// The scaling table holds every measured line, including the ablations whose
+/// holdout is not a point on a sample curve; a figure that draws the sample
+/// curve names the lines it leaves out, so a reader can see what the axis
+/// excludes rather than infer it from an axis stretched by one divergent arm.
+pub fn without_runs<'a>(
+    points: &[ScalingPoint<'a>],
+    names: &[String],
+) -> (Vec<ScalingPoint<'a>>, Vec<String>) {
+    let mut unmatched = Vec::new();
+    for name in names {
+        if !points.iter().any(|point| point.name == name.as_str()) {
+            unmatched.push(name.clone());
+        }
+    }
+    let kept = points
+        .iter()
+        .filter(|point| !names.iter().any(|name| name.as_str() == point.name))
+        .copied()
+        .collect();
+    (kept, unmatched)
 }
 
 /// Renders holdout KL against training samples or epochs, one colour per corpus.

@@ -82,9 +82,9 @@ A showed is that the corpus is six times larger.
 The next buys, in the order these measurements rank them: depth-10 volume, then
 a longer run on it, then capacity at that larger sample budget.
 
-Every number here is CPU: the machine has an AMD Radeon 760M (an integrated GPU
-with `/dev/kfd` but no ROCm toolchain), and Candle 0.11 offers CUDA and Metal
-backends only, so `--device cuda` cannot be built on this host.
+The early sections are CPU runs; the later ones train on the Radeon 780M through
+burn and Vulkan, 1.55× the CPU path (`gpu.md`). Each record's `run.txt` names the
+device its row came from, and no clock is compared across the two.
 
 ## Weight interpolation
 
@@ -391,6 +391,10 @@ which is what makes it a result rather than a coin flip.
 
 ![the same lines against epochs](figures/fig-scaling-epochs.svg)
 
+Both curves leave one row of the table out: `72k-single-48k-dist8`, the
+self-distilled arm whose holdout ended at 4.2641, far off this axis and not a
+point on a sample curve. Its own figure is `fig-claim-distillation.svg`.
+
 Clocks, all alone on the Radeon: 0.220 s/step (552k slow), 0.249 (792k), 0.294
 (`d_model` 256), 0.249 (second seed). The 792k ladder's last 35,500 steps ran as
 two cycles of 18,000 and 17,500 because a single 35,500-step cycle exceeded the
@@ -579,6 +583,37 @@ The gate is not a strength measure: the best line scored 0.120 against Stockfish
 skill 0 over 200 games (`strength/`), so none of these numbers is a claim about
 playing strength.
 
+## The levers, ranked
+
+The best line is 1.0252, 0.144 nats above the floor `H(p) = 0.8809`. Five levers
+moved it, in the order they paid, each read against the spread at its own budget:
+
+| lever | arm | KL | reference | ΔKL | × spread | gate |
+|---|---|---|---|---|---|---|
+| corpus, 552k → 792k positions at equal epochs | `792k-ladder-2496k` | 1.2275 | 1.4528 | −0.2253 | 5.8× | result |
+| the eight one-ply planes, at 48,000 samples | `72k-single-48k-p34` | 1.4537 | 1.6765 | −0.2228 | 11.4× | result |
+| the same planes at the top of the curve | `792k-slow-2880k-p34` | 1.0252 | 1.1672 | −0.1420 | 3.65× | result |
+| a slow tail on the ladder | `792k-slow-2880k` | 1.1672 | 1.2275 | −0.0603 | 1.55× | result |
+| more samples on one corpus | `72k-slow-1152k` | 1.5675 | 1.5963 | −0.0288 | 1.09× | inside the spread |
+
+The corpus is the largest single buy and the encoding is the cheapest: eight
+planes, in the input, nothing searched. Everything else measured here costs more
+than it returns, or returns nothing. The wider model loses at every budget it was
+tried — 768,000 samples 0.0521
+above its 128-wide twin, 2,496,000 samples 0.2838 above — and the batch-128
+recipe with no weight decay lands 0.1992 worse than the cycle structure it was
+meant to improve on. Restarts at 48,000 samples are inside the spread at six
+(+0.0076) and a loss at three (+0.0302, 1.6×). Mirrored batches cost 0.0636 with
+both other columns falling, self-distillation on the model's own search drifts
+to 4.2641, and planes of material alone are 0.2188 worse than the 34-plane
+encoding they were meant to explain. Neither the teacher's depth (0.23×) nor
+more corpus past 792,000 positions (0.70×) separates from a seed.
+
+One lever pays and cannot ship. The 64-candidate one-ply search reaches 1.2619
+through breadth, 10.8× the spread, but the same weights with the search removed
+score 1.5976: the policy learned to rely on a rescoring step, so the gain
+belongs to the searcher and a single forward pass does not carry it.
+
 ## Files
 
 Each trained run's `docs/runs/<name>/` holds the configs (`train.toml`, or
@@ -643,13 +678,14 @@ chess-distill plot --run docs/runs/12k-ladder-38k-pre --run docs/runs/12k-ladder
     --run docs/runs/72k-ladder-192k-pre --run docs/runs/72k-d256-192k-pre \
     --out docs/runs/figures/fig-loss-early.svg
 
-# the scaling figures, straight from the measured table
-chess-distill plot --scaling docs/runs/ladder.csv \
+# the scaling figures, straight from the measured table; the one divergent arm
+# is named out of the curves and keeps its own figure
+chess-distill plot --scaling docs/runs/ladder.csv --exclude 72k-single-48k-dist8 \
     --out docs/runs/figures/fig-scaling.svg
-chess-distill plot --scaling docs/runs/ladder.csv --x epochs \
-    --out docs/runs/figures/fig-scaling-epochs.svg
-chess-distill plot --scaling docs/runs/ladder.csv --corpus 72000 \
-    --out docs/runs/figures/fig-steps-72k.svg
+chess-distill plot --scaling docs/runs/ladder.csv --exclude 72k-single-48k-dist8 \
+    --x epochs --out docs/runs/figures/fig-scaling-epochs.svg
+chess-distill plot --scaling docs/runs/ladder.csv --exclude 72k-single-48k-dist8 \
+    --corpus 72000 --out docs/runs/figures/fig-steps-72k.svg
 
 # one claim figure per row group of claims.csv
 for claim in capacity depth encoding merge fixed-budget confound repetition \
@@ -677,9 +713,12 @@ chess-distill plot --curve docs/runs/checks-buckets.csv \
 ## What this does not settle
 
 - One seed per 48,000-sample arm; the 0.0195 spread is four plain draws, so it is
-  a lower bound, not a variance estimate.
+  a lower bound on the spread, not a variance estimate.
 - The 72,000-position corpus mixes two teacher depths: 12,000 targets at depth 10
   and 60,000 at depth 8, so "data" here also weakens the teacher for 83% of the
   records.
-- The full-recipe comparison at 792,000 positions is in this record: 1.3664 for
-  batch 128 and no weight decay against the best line's 1.1672.
+- The three columns rank runs by agreement with the teacher's distribution, so a
+  gate result means the measurements moved.
+- The 34-plane encoding is measured once at the top of the curve, on the best
+  line's own schedule. Its size at other budgets rests on the 48,000-sample
+  screens, one seed each.
