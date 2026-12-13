@@ -184,10 +184,8 @@ mod mirror_tests {
                 .iter()
                 .map(|mv| mirror_index(index(*mv)))
                 .collect();
-            let mut theirs: Vec<MoveIndex> = legal_moves(&mirrored)
-                .iter()
-                .map(|mv| index(*mv))
-                .collect();
+            let mut theirs: Vec<MoveIndex> =
+                legal_moves(&mirrored).iter().map(|mv| index(*mv)).collect();
             image.sort_unstable();
             theirs.sort_unstable();
             assert_eq!(image, theirs, "{fen}");

@@ -509,7 +509,10 @@ mod tests {
         let host = plain_planes.to_data().try_to_vec::<f32>().unwrap();
         let raw = planes.flatten_all().unwrap().to_vec1::<f32>().unwrap();
         assert_eq!(host, raw, "a plain step forwards the planes it was given");
-        assert_eq!(plain.target, target, "a plain step keeps the teacher's target");
+        assert_eq!(
+            plain.target, target,
+            "a plain step keeps the teacher's target"
+        );
 
         let mirrored = TrainConfig {
             symmetry: true,
@@ -517,9 +520,21 @@ mod tests {
         };
         let (mirror_planes, mirror) = prepare_batch(&net, batch(), &mirrored, &device).unwrap();
         let host = mirror_planes.to_data().try_to_vec::<f32>().unwrap();
-        assert_eq!(&host[..row], &raw[..row], "the even sample keeps its orientation");
-        assert_ne!(&host[row..], &raw[row..], "the odd sample is rotated and recoloured");
-        assert_eq!(mirror.value, vec![0.5, 0.25], "the rotated sample's value flips sign");
+        assert_eq!(
+            &host[..row],
+            &raw[..row],
+            "the even sample keeps its orientation"
+        );
+        assert_ne!(
+            &host[row..],
+            &raw[row..],
+            "the odd sample is rotated and recoloured"
+        );
+        assert_eq!(
+            mirror.value,
+            vec![0.5, 0.25],
+            "the rotated sample's value flips sign"
+        );
         assert_ne!(mirror.legal[1], legal[1], "its move indices are mirrored");
         assert_eq!(mirror.target, target, "the target rides with its own moves");
 
@@ -528,11 +543,17 @@ mod tests {
             ..base.clone()
         };
         let (_, searched) = prepare_batch(&net, batch(), &distilled, &device).unwrap();
-        assert_ne!(searched.target, target, "the searched target replaces the teacher's");
+        assert_ne!(
+            searched.target, target,
+            "the searched target replaces the teacher's"
+        );
         for (row_index, row) in searched.target.iter().enumerate() {
             assert_eq!(row.len(), legal[row_index].len());
             let total: f32 = row.iter().sum();
-            assert!((total - 1.0).abs() < 1e-4, "row {row_index} sums to {total}");
+            assert!(
+                (total - 1.0).abs() < 1e-4,
+                "row {row_index} sums to {total}"
+            );
         }
     }
 }

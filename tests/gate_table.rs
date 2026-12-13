@@ -190,12 +190,15 @@ fn every_verdict_follows_from_the_rule() {
         };
         // Every reference a verdict uses is a row of this table, not a value read
         // from elsewhere: the table must carry the numbers it computes against.
-        let baseline = measured.get(reference.as_str()).copied().unwrap_or_else(|| {
-            panic!(
-                "line {}: reference `{reference}` has no row of its own in the table",
-                row.line
-            )
-        });
+        let baseline = measured
+            .get(reference.as_str())
+            .copied()
+            .unwrap_or_else(|| {
+                panic!(
+                    "line {}: reference `{reference}` has no row of its own in the table",
+                    row.line
+                )
+            });
         let samples = ladder
             .get(&row.arm)
             .unwrap_or_else(|| panic!("line {}: `{}` is not in ladder.csv", row.line, row.arm))
@@ -221,14 +224,17 @@ fn every_verdict_follows_from_the_rule() {
 
         let outcome = expected(
             delta_kl,
-            row.delta_top1.expect("a verdict row prints its top-1 change"),
-            row.delta_overlap.expect("a verdict row prints its overlap change"),
+            row.delta_top1
+                .expect("a verdict row prints its top-1 change"),
+            row.delta_overlap
+                .expect("a verdict row prints its overlap change"),
             spread,
         );
-        let printed_outcome =
-            verdict_outcome(&row.verdict).unwrap_or_else(|| panic!("line {}: no verdict", row.line));
+        let printed_outcome = verdict_outcome(&row.verdict)
+            .unwrap_or_else(|| panic!("line {}: no verdict", row.line));
         assert_eq!(
-            printed_outcome, outcome,
+            printed_outcome,
+            outcome,
             "line {}: `{}` against `{reference}` is {delta_kl:+.4} ({} spreads) and the \
              rule makes it `{outcome}`, the table says `{printed_outcome}`",
             row.line,
@@ -243,9 +249,9 @@ fn the_tables_agree_with_each_other_and_with_the_records() {
     let (_, rows) = gate();
     let ladder = ladder();
     for row in &rows {
-        let (_, kl) = *ladder.get(&row.arm).unwrap_or_else(|| {
-            panic!("`{}` has a verdict but no row in ladder.csv", row.arm)
-        });
+        let (_, kl) = *ladder
+            .get(&row.arm)
+            .unwrap_or_else(|| panic!("`{}` has a verdict but no row in ladder.csv", row.arm));
         assert!(
             (kl - row.kl).abs() < 1e-3,
             "`{}`: ladder.csv says {kl}, the gate table {}",
@@ -263,7 +269,7 @@ fn the_tables_agree_with_each_other_and_with_the_records() {
         // final one, and a single-save record is the fallback.
         let line = text
             .lines()
-            .find(|line| line.contains(" final " ))
+            .find(|line| line.contains(" final "))
             .or_else(|| text.lines().next())
             .unwrap_or_default();
         let scored: f64 = line

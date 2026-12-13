@@ -564,7 +564,10 @@ impl Net {
             ),
             &self.device,
         );
-        let values = self.forward_value(&child_x)?.to_data().try_to_vec::<f32>()?;
+        let values = self
+            .forward_value(&child_x)?
+            .to_data()
+            .try_to_vec::<f32>()?;
 
         let mut targets = Vec::with_capacity(batch);
         let mut next = 0usize;
