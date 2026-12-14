@@ -82,11 +82,17 @@ pub enum Encoding {
     King,
     /// Facts plus, per direction, the distance to the first occupied square.
     Rays,
+    /// Every group at once, in the order the gate measured them: the check
+    /// planes (in check, the squares that attack the opposing king, the pieces
+    /// whose departure uncovers a check), the capture-value plane, and the two
+    /// king-pressure planes. 40 planes, which is the composition no single-group
+    /// arm could test.
+    Composed,
 }
 
 impl Encoding {
     /// Every encoding, so the names and the parser cannot drift.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Placement,
         Self::Facts,
         Self::Pins,
@@ -95,6 +101,7 @@ impl Encoding {
         Self::See,
         Self::King,
         Self::Rays,
+        Self::Composed,
     ];
 
     /// The name `--encoding` spells, and the name `model.toml` stores.
@@ -108,6 +115,7 @@ impl Encoding {
             Self::See => "see",
             Self::King => "king",
             Self::Rays => "rays",
+            Self::Composed => "composed",
         }
     }
 
@@ -132,6 +140,9 @@ impl Encoding {
             Self::Pins | Self::See => ALL_PLANES + 1,
             Self::Checks | Self::King => ALL_PLANES + 2,
             Self::Discovered => ALL_PLANES + 3,
+            // in check, the checking squares, the discovered checkers, the
+            // capture values, and the two king pressures.
+            Self::Composed => ALL_PLANES + 6,
             Self::Rays => ALL_PLANES + groups::DIRECTIONS.len(),
         }
     }
@@ -309,29 +320,52 @@ pub fn encode_into(pos: &Position, out: &mut [f32], encoding: Encoding) {
     match encoding {
         Encoding::Pins => mark(out, PLANE_GROUP_FIRST, groups::pins(pos)),
         Encoding::Checks | Encoding::Discovered => {
-            if groups::in_check(pos) {
-                let in_check = PLANE_GROUP_FIRST * BOARD_SQUARES;
-                out[in_check..in_check + BOARD_SQUARES].fill(1.0);
-            }
-            mark(out, PLANE_GROUP_FIRST + 1, groups::checking_squares(pos));
-            if encoding == Encoding::Discovered {
-                mark(out, PLANE_GROUP_FIRST + 2, groups::discovered_checkers(pos));
-            }
+            write_check_planes(
+                pos,
+                out,
+                PLANE_GROUP_FIRST,
+                encoding == Encoding::Discovered,
+            );
         }
-        Encoding::See => {
-            let swings = groups::see_swing(pos);
-            let base = PLANE_GROUP_FIRST * BOARD_SQUARES;
-            out[base..base + BOARD_SQUARES].copy_from_slice(&swings);
-        }
-        Encoding::King => {
-            let first = PLANE_GROUP_FIRST * BOARD_SQUARES;
-            out[first..first + BOARD_SQUARES].fill(groups::king_pressure(pos, Color::White));
-            let second = (PLANE_GROUP_FIRST + 1) * BOARD_SQUARES;
-            out[second..second + BOARD_SQUARES].fill(groups::king_pressure(pos, Color::Black));
-        }
+        Encoding::See => write_see_plane(pos, out, PLANE_GROUP_FIRST),
+        Encoding::King => write_king_planes(pos, out, PLANE_GROUP_FIRST),
         Encoding::Rays => groups::write_rays(pos, out, PLANE_GROUP_FIRST),
+        Encoding::Composed => {
+            write_check_planes(pos, out, PLANE_GROUP_FIRST, true);
+            write_see_plane(pos, out, PLANE_GROUP_FIRST + 3);
+            write_king_planes(pos, out, PLANE_GROUP_FIRST + 4);
+        }
         Encoding::Placement | Encoding::Facts => {}
     }
+}
+
+/// The check planes at `first`: the in-check bit, the squares that attack the
+/// opposing king, and (when `discovered`) the pieces whose departure uncovers
+/// one.
+fn write_check_planes(pos: &Position, out: &mut [f32], first: usize, discovered: bool) {
+    if groups::in_check(pos) {
+        let base = first * BOARD_SQUARES;
+        out[base..base + BOARD_SQUARES].fill(1.0);
+    }
+    mark(out, first + 1, groups::checking_squares(pos));
+    if discovered {
+        mark(out, first + 2, groups::discovered_checkers(pos));
+    }
+}
+
+/// The signed swap-list value of every capture, per target square.
+fn write_see_plane(pos: &Position, out: &mut [f32], plane: usize) {
+    let swings = groups::see_swing(pos);
+    let base = plane * BOARD_SQUARES;
+    out[base..base + BOARD_SQUARES].copy_from_slice(&swings);
+}
+
+/// The attack-and-defence pressure around each king's box, white then black.
+fn write_king_planes(pos: &Position, out: &mut [f32], first: usize) {
+    let white = first * BOARD_SQUARES;
+    out[white..white + BOARD_SQUARES].fill(groups::king_pressure(pos, Color::White));
+    let black = (first + 1) * BOARD_SQUARES;
+    out[black..black + BOARD_SQUARES].fill(groups::king_pressure(pos, Color::Black));
 }
 
 /// Squares attacked by the pieces of `color`, optionally restricted to one role.
@@ -570,13 +604,55 @@ mod tests {
         for encoding in [
             Encoding::Pins,
             Encoding::Checks,
+            Encoding::Discovered,
             Encoding::See,
             Encoding::King,
             Encoding::Rays,
+            Encoding::Composed,
         ] {
             let group = encode(&pos, encoding);
             assert_eq!(&group[..facts.len()], facts.as_slice(), "{encoding}");
             assert_eq!(group.len(), encoding.encoded_size());
         }
+    }
+}
+
+#[cfg(test)]
+mod composed_tests {
+    use super::*;
+    use crate::board::position::from_fen;
+
+    fn fact_planes(encoding: Encoding) -> Vec<f32> {
+        let pos = from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+            .unwrap();
+        encode(&pos, encoding).split_off(ALL_PLANES * BOARD_SQUARES)
+    }
+
+    #[test]
+    fn the_composed_encoding_is_the_four_groups_end_to_end() {
+        // The blocks a composed position appends are exactly the blocks its own
+        // group encodings write, in the documented order: check (3), see (1),
+        // king (2).
+        let composed = fact_planes(Encoding::Composed);
+        assert_eq!(composed.len(), 6 * BOARD_SQUARES);
+
+        let checks = fact_planes(Encoding::Discovered);
+        let see = fact_planes(Encoding::See);
+        let king = fact_planes(Encoding::King);
+
+        assert_eq!(&composed[..3 * BOARD_SQUARES], checks.as_slice());
+        assert_eq!(
+            &composed[3 * BOARD_SQUARES..4 * BOARD_SQUARES],
+            see.as_slice()
+        );
+        assert_eq!(&composed[4 * BOARD_SQUARES..], king.as_slice());
+    }
+
+    #[test]
+    fn the_composed_encoding_is_forty_planes_and_resolves_by_width() {
+        assert_eq!(Encoding::Composed.planes(), 40);
+        assert_eq!(Encoding::from_planes(40).unwrap(), Encoding::Composed);
+        assert_eq!(Encoding::Composed.encoded_size(), 40 * BOARD_SQUARES);
+        assert!(Encoding::Composed.has_facts());
     }
 }
