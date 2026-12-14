@@ -58,7 +58,7 @@ so the table holds the numbers every verdict is computed from.
 | `72k-single-48k-la64` | 1.2619 | 0.4610 | 0.2580 | `72k-single-48k` | −0.2097 | 10.8× | +0.0510 | +0.0396 | **gate: result** — breadth pays, and it is search |
 | `72k-single-48k-la8p2` | 1.4775 | 0.4555 | 0.2407 | `72k-single-48k` | +0.0059 | 0.30× | +0.0455 | +0.0223 | **gate: inside the spread** |
 | `72k-single-48k-la64-plain` | 1.5976 | 0.3905 | 0.1514 | `72k-single-48k` | +0.1260 | 6.5× | −0.0195 | −0.0670 | **gate: not a result** — removing the search costs more than never having it |
-| `792k-slow-2880k-p34` | 1.0252 | 0.4955 | 0.2789 | `792k-slow-2880k` | −0.1420 | 3.65× | +0.0435 | +0.0280 | **gate: result** — the eight planes pay at the top of the curve |
+| `792k-slow-2880k-p34` | 1.0252 | 0.4955 | 0.2789 | `792k-slow-2880k` | −0.1420 | 3.65× | +0.0440 | +0.0280 | **gate: result** — the eight planes pay at the top of the curve |
 | `72k-single-48k-pins` | 1.4921 | 0.4085 | 0.2156 | `72k-single-48k-plain` | +0.0286 | 1.47× | −0.0085 | −0.0007 | **gate: not a result** — KL rises |
 | `72k-single-48k-checks` | 1.4094 | 0.4155 | 0.2242 | `72k-single-48k-plain` | −0.0541 | 2.8× | −0.0015 | +0.0079 | **gate: bought by hedging, not a result** — KL falls 2.8× and top-1 falls with it |
 | `72k-single-48k-see` | 1.4423 | 0.4260 | 0.2236 | `72k-single-48k-plain` | −0.0212 | 1.09× | +0.0090 | +0.0073 | **gate: result** — all three clear |

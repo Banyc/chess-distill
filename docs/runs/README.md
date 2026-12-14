@@ -556,9 +556,11 @@ record against the measured **0.0195** spread — four draws on one path, 1.4635
 
   ![material only against the attack maps](figures/fig-claim-split.svg)
 
-- **`see` is the one one-ply group that clears the gate.** `checks` does not: its
-  KL falls 2.8 spreads (1.4094) but top-1 falls 0.0015 with it, which is the trade
-  the gate exists to refuse — the KL is bought by flattening the peak toward the
+- **Two one-ply groups clear the gate: `discovered` and `see`.** `discovered`
+  is the larger (1.4011, 3.2× the spread, top-1 +0.0100, overlap +0.0090); `see`
+  follows at 1.4423 with all three columns up. `checks` does not: its KL falls
+  2.8 spreads (1.4094) but top-1 falls 0.0015 with it, which is the trade the
+  gate exists to refuse - the KL is bought by flattening the peak toward the
   teacher's tail. The five groups, against the plain control's 1.4635 / 0.4170 /
   0.2163:
 
@@ -594,7 +596,7 @@ batch-128 recipe, which is 1.3664 and 5.1 spreads worse — and it is the one ar
 in this record whose lever was still paying at the top of the budget curve.
 `792k-slow-2880k-p34` runs the best line's own ladder-then-slow-tail schedule,
 2,880,000 samples, no lookahead, and reaches **1.0252** against the 26-plane
-line's 1.1672: −0.1420, 3.65× the 0.0389 spread, with top-1 0.4515 → 0.4950 and
+line's 1.1672: −0.1420, 3.65× the 0.0389 spread, with top-1 0.4515 → 0.4955 and
 overlap 0.2509 → 0.2789 both rising. Under the gate that is a result, not a
 hedge, and it is free at inference: eight more planes, nothing added to the
 search.
