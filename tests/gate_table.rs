@@ -320,19 +320,19 @@ fn the_printed_differences_follow_from_the_two_rows() {
             (
                 row.kl - baseline.kl,
                 row.delta_kl.expect("a verdict row prints ΔKL"),
-                2e-3,
+                5e-4,
                 "KL",
             ),
             (
                 row.top1 - baseline.top1,
                 row.delta_top1.expect("a verdict row prints Δtop-1"),
-                2e-3,
+                5e-4,
                 "top-1",
             ),
             (
                 row.overlap - baseline.overlap,
                 row.delta_overlap.expect("a verdict row prints Δoverlap"),
-                2e-3,
+                5e-4,
                 "overlap",
             ),
         ];
