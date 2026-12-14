@@ -93,3 +93,4 @@ is not a strength measure: a move can score better on all three columns and stil
 play worse, and nothing in this repository measures play yet. A Stockfish match
 harness is the missing half, deliberately deferred; until it exists, "result"
 means "moved the three measured numbers the right way", not "plays better".| `72k-single-48k-discovered` | 1.4011 | 0.4270 | 0.2253 | `72k-single-48k-plain` | −0.0624 | 3.2× | +0.0100 | +0.0090 | **gate: result** — the three check planes, and all three columns rise |
+| `full-792k-see` | 0.9928 | 0.4980 | 0.2885 | `792k-slow-2880k-p34` | −0.0324 | 0.83× | +0.0025 | +0.0096 | **gate: inside the spread** — the best full-recipe line, 0.0065 short of the spread |
