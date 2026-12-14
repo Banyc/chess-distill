@@ -1,0 +1,13 @@
+command:    chess-distill train-gpu --data data/corpus-72k \
+              --model-config configs/model/composed-6l.toml \
+              --train-config docs/runs/72k-single-48k-plain/train.toml \
+              --out checkpoints/72k-single-48k-composed-6l --model plain
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/72k-single-48k-composed-6l/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, alone.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+reference:  72k-single-48k-composed (1.3798)
+note:       the composed encoding in a six-layer stack instead of four (capacity, same width).
+eval.txt:   positions 2000 loss 2.2567 entropy 0.8809 kl 1.3758 overlap 0.2233 top1 0.4340 value 0.1660
+verdict:    read against the reference and the 0.0195 spread; the row in gates.md carries the
+            arithmetic, and this arm did not separate.

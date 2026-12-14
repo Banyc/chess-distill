@@ -150,19 +150,7 @@ pub fn king_pressure(pos: &Position, color: Color) -> f32 {
 /// The loop takes the least valuable attacker each time, up to eight plies, so
 /// it is a bounded static exchange and not a search.
 pub fn see_swing(pos: &Position) -> [f32; BOARD_SQUARES] {
-    let board = pos.board();
-    let turn = pos.turn();
-    let mut swings = [0.0f32; BOARD_SQUARES];
-    for square in Square::ALL {
-        let Some(victim) = board.piece_at(square) else {
-            continue;
-        };
-        if victim.color == turn || board.attacks_to(square, turn, board.occupied()).is_empty() {
-            continue;
-        }
-        swings[square.to_usize()] = (exchange(board, square, turn) / 10.0).clamp(-1.0, 1.0);
-    }
-    swings
+    see_swing_side(pos.board(), pos.turn())
 }
 
 fn exchange(board: &shakmaty::Board, square: Square, side: Color) -> f32 {
@@ -254,6 +242,128 @@ pub fn write_rays(pos: &Position, out: &mut [f32], base: usize) {
     }
 }
 
+/// The swap-list value of the exchange a given side starts on a square, per
+/// square; zero where that side has no capture there.
+fn see_swing_side(board: &shakmaty::Board, side: Color) -> [f32; BOARD_SQUARES] {
+    let mut swings = [0.0f32; BOARD_SQUARES];
+    for square in Square::ALL {
+        let Some(victim) = board.piece_at(square) else {
+            continue;
+        };
+        if victim.color == side || board.attacks_to(square, side, board.occupied()).is_empty() {
+            continue;
+        }
+        swings[square.to_usize()] = (exchange(board, square, side) / 10.0).clamp(-1.0, 1.0);
+    }
+    swings
+}
+
+/// The side-to-move pieces the opponent wins material by taking: the swap list
+/// says the exchange is positive for them, so the piece is loose rather than
+/// merely attacked.
+pub fn hanging(pos: &Position) -> Bitboard {
+    let swings = see_swing_side(pos.board(), !pos.turn());
+    let mut loose = Bitboard::EMPTY;
+    for square in pos.board().by_color(pos.turn()) {
+        if swings[square.to_usize()] > 0.0 {
+            loose |= Bitboard::from_square(square);
+        }
+    }
+    loose
+}
+
+/// Per square, the share of its moves that land on a square the opponent does
+/// not attack: mobility a move can actually use, over 27.
+pub fn safe_mobility(pos: &Position) -> [f32; BOARD_SQUARES] {
+    const MOBILITY_MAX: f32 = 27.0;
+    let board = pos.board();
+    let occupied = board.occupied();
+    let them = !pos.turn();
+    let mut safe = [0.0f32; BOARD_SQUARES];
+    for mv in crate::board::position::legal_moves(pos) {
+        let Some(from) = mv.from() else {
+            continue;
+        };
+        let to = mv.to();
+        let landing = Bitboard::from_square(to);
+        let attacked = board.attacks_to(to, them, occupied) & !landing;
+        let captured = board
+            .piece_at(to)
+            .map_or(0.0, |piece| piece_value(piece.role));
+        if attacked.is_empty() || captured > 0.0 {
+            safe[u32::from(from) as usize] =
+                (safe[u32::from(from) as usize] + 1.0 / MOBILITY_MAX).min(1.0);
+        }
+    }
+    safe
+}
+
+/// Rooks on a file with no pawn of their own: an open file for either side, or a
+/// semi-open one.
+pub fn rook_files(pos: &Position) -> Bitboard {
+    let board = pos.board();
+    let mut files = Bitboard::EMPTY;
+    for square in board.rooks_and_queens() & board.by_color(pos.turn()) {
+        let Some(piece) = board.piece_at(square) else {
+            continue;
+        };
+        if piece.role != Role::Rook {
+            continue;
+        }
+        let file = square.file();
+        let own_pawns = board.by_role(Role::Pawn) & board.by_color(pos.turn());
+        let clear = own_pawns.into_iter().all(|pawn| pawn.file() != file);
+        if clear {
+            files |= Bitboard::from_square(square);
+        }
+    }
+    files
+}
+
+/// Passed pawns, signed for the side they belong to and scaled by advancement:
+/// white positive, black negative, a seventh per rank from home.
+pub fn passed_pawns(pos: &Position) -> [f32; BOARD_SQUARES] {
+    let board = pos.board();
+    let pawns = board.by_role(Role::Pawn);
+    let mut out = [0.0f32; BOARD_SQUARES];
+    for square in pawns {
+        let Some(piece) = board.piece_at(square) else {
+            continue;
+        };
+        let file = i32::try_from(u32::from(square.file())).expect("a file fits");
+        let rank = i32::try_from(u32::from(square.rank())).expect("a rank fits");
+        let ahead = if piece.color == Color::White {
+            rank + 1..8
+        } else {
+            0..rank
+        };
+        let mut blocked = false;
+        for enemy in board.by_role(Role::Pawn) & board.by_color(!piece.color) {
+            let enemy_file = i32::try_from(u32::from(enemy.file())).expect("a file fits");
+            let enemy_rank = i32::try_from(u32::from(enemy.rank())).expect("a rank fits");
+            if (enemy_file - file).abs() <= 1 && ahead.contains(&enemy_rank) {
+                blocked = true;
+                break;
+            }
+        }
+        if blocked {
+            continue;
+        }
+        let advancement = if piece.color == Color::White {
+            rank
+        } else {
+            7 - rank
+        } as f32
+            / 7.0;
+        let sign = if piece.color == Color::White {
+            1.0
+        } else {
+            -1.0
+        };
+        out[square.to_usize()] = sign * advancement;
+    }
+    out
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,5 +469,138 @@ mod tests {
         assert_eq!(west(Square::A1), 0.0);
         // h8 north leaves the board at once.
         assert_eq!(north(Square::H8), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod leverage_tests {
+    use super::*;
+    use crate::board::position::from_fen;
+
+    #[test]
+    fn a_piece_the_opponent_wins_material_on_is_hanging() {
+        // The white knight on c3 is attacked by the black pawn on b4 and nothing
+        // defends it, so the swap list is positive for black.
+        let loose = from_fen("4k3/8/8/8/1p6/2N5/8/4K3 w - - 0 1").unwrap();
+        assert_eq!(
+            hanging(&loose).into_iter().count(),
+            1,
+            "loose: {:?}",
+            hanging(&loose)
+        );
+        assert!(hanging(&loose).contains(Square::C3));
+
+        // A queen attacking it and the king defending it makes the exchange a loss
+        // for the attacker, so the knight is not loose - and nothing else is loose
+        // either, which the count assertion checks.
+        let held = from_fen("4k3/8/8/8/1q6/2NK4/8/8 w - - 0 1").unwrap();
+        assert_eq!(
+            hanging(&held).into_iter().count(),
+            0,
+            "held: {:?}",
+            hanging(&held)
+        );
+    }
+
+    #[test]
+    fn safe_mobility_counts_only_landings_the_opponent_does_not_attack() {
+        // A bare corner king has three moves and nothing attacks them.
+        let alone = from_fen("4k3/8/8/8/8/8/8/K7 w - - 0 1").unwrap();
+        let value = safe_mobility(&alone)[Square::A1.to_usize()];
+        assert!((value - 3.0 / 27.0).abs() < 1e-6, "{value}");
+
+        // A black rook on b8 covers the b-file, so b1 and b2 are unsafe and only
+        // a2 remains.
+        let covered = from_fen("1r2k3/8/8/8/8/8/8/K7 w - - 0 1").unwrap();
+        let value = safe_mobility(&covered)[Square::A1.to_usize()];
+        assert!((value - 1.0 / 27.0).abs() < 1e-6, "{value}");
+    }
+
+    #[test]
+    fn a_rook_leaves_a_file_only_when_no_pawn_of_its_own_stands_on_it() {
+        let open = from_fen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1").unwrap();
+        assert!(rook_files(&open).contains(Square::A1));
+
+        let blocked = from_fen("4k3/8/8/8/8/8/P7/R3K3 w - - 0 1").unwrap();
+        assert!(!rook_files(&blocked).contains(Square::A1));
+    }
+
+    #[test]
+    fn a_pawn_with_no_enemy_pawn_ahead_is_passed() {
+        let passed = from_fen("4k3/8/8/8/8/8/P7/4K3 w - - 0 1").unwrap();
+        let value = passed_pawns(&passed)[Square::A2.to_usize()];
+        assert!(value > 0.0, "{value}");
+
+        let blocked = from_fen("4k3/8/8/p7/8/8/P7/4K3 w - - 0 1").unwrap();
+        assert_eq!(passed_pawns(&blocked)[Square::A2.to_usize()], 0.0);
+
+        // Black pawns carry the sign of their own side.
+        let black = from_fen("4k3/4p3/8/8/8/8/8/4K3 b - - 0 1").unwrap();
+        assert!(passed_pawns(&black)[Square::E7.to_usize()] < 0.0);
+    }
+}
+
+/// Per square, how many of that square's moves belong to a knight, bishop, rook
+/// or queen of the side to move, over 27: four planes in that order.
+///
+/// The one-ply mobility plane already says how much a square can do; these say
+/// with what, which is the distinction a ranking needs - a rook's two moves
+/// along a file are not a knight's two jumps.
+pub fn mobility_by_role(pos: &Position) -> [f32; 4 * BOARD_SQUARES] {
+    const MOBILITY_MAX: f32 = 27.0;
+    let board = pos.board();
+    let turn = pos.turn();
+    let mut out = [0.0f32; 4 * BOARD_SQUARES];
+    for mv in crate::board::position::legal_moves(pos) {
+        let Some(from) = mv.from() else {
+            continue;
+        };
+        let Some(piece) = board.piece_at(from) else {
+            continue;
+        };
+        if piece.color != turn {
+            continue;
+        }
+        let plane = match piece.role {
+            Role::Knight => 0,
+            Role::Bishop => 1,
+            Role::Rook => 2,
+            Role::Queen => 3,
+            Role::Pawn | Role::King => continue,
+        };
+        let slot = plane * BOARD_SQUARES + u32::from(from) as usize;
+        out[slot] = (out[slot] + 1.0 / MOBILITY_MAX).min(1.0);
+    }
+    out
+}
+
+#[cfg(test)]
+mod role_mobility_tests {
+    use super::*;
+    use crate::board::position::from_fen;
+
+    #[test]
+    fn each_role_gets_its_own_plane_and_pawns_none() {
+        // One knight, one rook: their moves land in planes 0 and 2, and the
+        // kings' moves are not counted at all.
+        let pos = from_fen("4k3/8/8/8/8/8/8/N3K2R w - - 0 1").unwrap();
+        let planes = mobility_by_role(&pos);
+        let knight = planes[Square::A1.to_usize()];
+        let rook = planes[2 * BOARD_SQUARES + Square::H1.to_usize()];
+        assert!(knight > 0.0, "the a1 knight has moves");
+        assert!(rook > 0.0, "the h1 rook has moves");
+        // Bishop and queen planes are empty in this position.
+        for plane in [1, 3] {
+            assert!(
+                planes[plane * BOARD_SQUARES..(plane + 1) * BOARD_SQUARES]
+                    .iter()
+                    .all(|value| *value == 0.0),
+                "plane {plane} is empty"
+            );
+        }
+        // The king on e1 moves and is not counted: all four planes are zero there.
+        for plane in 0..4 {
+            assert_eq!(planes[plane * BOARD_SQUARES + Square::E1.to_usize()], 0.0);
+        }
     }
 }

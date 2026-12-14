@@ -1,0 +1,13 @@
+command:    chess-distill train-gpu --data data/corpus-72k \
+              --model-config configs/model/safe.toml \
+              --train-config docs/runs/72k-single-48k-plain/train.toml \
+              --out checkpoints/72k-single-48k-safe --model plain
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/72k-single-48k-safe/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, alone.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+reference:  72k-single-48k-plain (1.4635)
+note:       facts plus mobility to squares the opponent does not attack (one plane).
+eval.txt:   positions 2000 loss 2.3517 entropy 0.8809 kl 1.4708 overlap 0.2183 top1 0.4170 value 0.1707
+verdict:    read against the reference and the 0.0195 spread; the row in gates.md carries the
+            arithmetic, and this arm did not separate.

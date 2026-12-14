@@ -88,11 +88,24 @@ pub enum Encoding {
     /// king-pressure planes. 40 planes, which is the composition no single-group
     /// arm could test.
     Composed,
+    /// Facts plus the side-to-move pieces the opponent wins material on: the swap
+    /// list is positive for them, so the piece is loose rather than merely attacked.
+    Hanging,
+    /// Facts plus per square the share of its moves that land where the opponent
+    /// does not attack - mobility a move can use.
+    Safe,
+    /// Facts plus rooks on a file with no pawn of their own.
+    RookFile,
+    /// Facts plus passed pawns, signed for their side and scaled by advancement.
+    Passed,
+    /// Composed plus per-role mobility: how much of a square's movement is a
+    /// knight, bishop, rook or queen, four planes in that order.
+    ComposedMob,
 }
 
 impl Encoding {
     /// Every encoding, so the names and the parser cannot drift.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 14] = [
         Self::Placement,
         Self::Facts,
         Self::Pins,
@@ -102,6 +115,11 @@ impl Encoding {
         Self::King,
         Self::Rays,
         Self::Composed,
+        Self::Hanging,
+        Self::Safe,
+        Self::RookFile,
+        Self::Passed,
+        Self::ComposedMob,
     ];
 
     /// The name `--encoding` spells, and the name `model.toml` stores.
@@ -116,6 +134,11 @@ impl Encoding {
             Self::King => "king",
             Self::Rays => "rays",
             Self::Composed => "composed",
+            Self::Hanging => "hanging",
+            Self::Safe => "safe",
+            Self::RookFile => "rookfile",
+            Self::Passed => "passed",
+            Self::ComposedMob => "composedmob",
         }
     }
 
@@ -143,6 +166,8 @@ impl Encoding {
             // in check, the checking squares, the discovered checkers, the
             // capture values, and the two king pressures.
             Self::Composed => ALL_PLANES + 6,
+            Self::Hanging | Self::Safe | Self::RookFile | Self::Passed => ALL_PLANES + 1,
+            Self::ComposedMob => ALL_PLANES + 10,
             Self::Rays => ALL_PLANES + groups::DIRECTIONS.len(),
         }
     }
@@ -335,6 +360,21 @@ pub fn encode_into(pos: &Position, out: &mut [f32], encoding: Encoding) {
             write_see_plane(pos, out, PLANE_GROUP_FIRST + 3);
             write_king_planes(pos, out, PLANE_GROUP_FIRST + 4);
         }
+        Encoding::ComposedMob => {
+            write_check_planes(pos, out, PLANE_GROUP_FIRST, true);
+            write_see_plane(pos, out, PLANE_GROUP_FIRST + 3);
+            write_king_planes(pos, out, PLANE_GROUP_FIRST + 4);
+            let base = (PLANE_GROUP_FIRST + 6) * BOARD_SQUARES;
+            out[base..base + 4 * BOARD_SQUARES].copy_from_slice(&groups::mobility_by_role(pos));
+        }
+        Encoding::Hanging => mark(out, PLANE_GROUP_FIRST, groups::hanging(pos)),
+        Encoding::Safe => out
+            [PLANE_GROUP_FIRST * BOARD_SQUARES..(PLANE_GROUP_FIRST + 1) * BOARD_SQUARES]
+            .copy_from_slice(&groups::safe_mobility(pos)),
+        Encoding::RookFile => mark(out, PLANE_GROUP_FIRST, groups::rook_files(pos)),
+        Encoding::Passed => out
+            [PLANE_GROUP_FIRST * BOARD_SQUARES..(PLANE_GROUP_FIRST + 1) * BOARD_SQUARES]
+            .copy_from_slice(&groups::passed_pawns(pos)),
         Encoding::Placement | Encoding::Facts => {}
     }
 }

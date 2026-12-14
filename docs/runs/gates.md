@@ -85,6 +85,13 @@ so the table holds the numbers every verdict is computed from.
 | `full-792k-discovered` | 0.9969 | 0.4990 | 0.2888 | `792k-slow-2880k-p34` | −0.0283 | 0.73× | +0.0035 | +0.0099 | **gate: inside the spread** — all three columns rise, KL short of the spread |
 | `72k-single-48k-composed` | 1.3798 | 0.4360 | 0.2263 | `72k-single-48k-plain` | −0.0837 | 4.3× | +0.0190 | +0.0100 | **gate: result** — the four groups together beat every single group |
 | `full-792k-composed` | 0.9660 | 0.5155 | 0.2969 | `792k-slow-2880k-p34` | −0.0592 | 1.52× | +0.0200 | +0.0180 | **gate: result** — the four groups compose, and this is the best line measured |
+| `72k-single-48k-hanging` | 1.4901 | 0.4190 | 0.2182 | `72k-single-48k-plain` | +0.0266 | 1.36× | +0.0020 | +0.0019 | **gate: not a result** — loose pieces cost |
+| `72k-single-48k-safe` | 1.4708 | 0.4170 | 0.2183 | `72k-single-48k-plain` | +0.0073 | 0.37× | +0.0000 | +0.0020 | **gate: inside the spread** |
+| `72k-single-48k-rookfile` | 1.4761 | 0.4150 | 0.2192 | `72k-single-48k-plain` | +0.0126 | 0.65× | −0.0020 | +0.0029 | **gate: inside the spread** |
+| `72k-single-48k-passed` | 1.4738 | 0.4080 | 0.2148 | `72k-single-48k-plain` | +0.0103 | 0.53× | −0.0090 | −0.0015 | **gate: inside the spread** |
+| `72k-single-48k-composedmob` | 1.3808 | 0.4285 | 0.2329 | `72k-single-48k-composed` | +0.0010 | 0.05× | −0.0075 | +0.0066 | **gate: inside the spread** |
+| `72k-single-48k-composed-6l` | 1.3758 | 0.4340 | 0.2233 | `72k-single-48k-composed` | −0.0040 | 0.21× | −0.0020 | −0.0030 | **gate: inside the spread** |
+| `72k-single-48k-composed-dff1024` | 1.3752 | 0.4410 | 0.2263 | `72k-single-48k-composed` | −0.0046 | 0.24× | +0.0050 | +0.0000 | **gate: inside the spread** |
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL
 rose by 1.8 spreads. One column cannot carry a verdict here; three are required,
