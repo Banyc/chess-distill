@@ -1,0 +1,19 @@
+command:    chess-distill match --checkpoint checkpoints/full-792k-see/slow/final \
+              --stockfish /usr/bin/stockfish --skill 0 --movetime 20 --games 200 --device cpu
+            chess-distill match --checkpoint checkpoints/792k-slow-2880k-p34/c7/final \
+              --stockfish /usr/bin/stockfish --skill 0 --movetime 20 --games 200 --device cpu
+            both at batch defaults, the model on the cpu device, 8 random opening plies, draw
+            adjudication at 200 plies, seed 7.
+device:     cpu; the two matches ran back to back on the same host, and the integrated GPU was busy
+            with the composed 792k training run throughout, so neither side had the machine to itself
+            and neither is favoured by it: the same process, the same settings, the same contention.
+readings:   see.txt - 46 wins, 28 draws, 126 losses, score 0.300;
+            p34.txt - 33 wins, 17 draws, 150 losses, score 0.207.
+kl:         full-792k-see is 0.9928 against 1.0252 for the 34-plane line on holdout-d10-2k, a
+            difference of 0.0324 nats = 0.83x the 0.0389 spread.
+verdict:    no result in the gate's sense - 0.0324 is inside the spread, and the match is the only
+            reading here that is not a KL. The score gap is 0.093 over 200 games a side, and with a
+            per-score standard error near 0.03 each the difference is about 2.2 standard errors: the
+            direction agrees with the KL, and it is not decisive. What can be said is that the
+            encoded arm is not worse at the board, which the KL alone could not have told us, and
+            that 0.032 nats bought roughly nine points of score against a same-strength opponent.

@@ -1,0 +1,3 @@
+model checkpoints/792k-slow-2880k-p34/c7/final against /usr/bin/stockfish at skill 0, 20 ms per move
+games 200 wins 33 draws 17 losses 150 score 0.207
+P34 DONE
