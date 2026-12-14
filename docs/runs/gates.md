@@ -83,7 +83,8 @@ so the table holds the numbers every verdict is computed from.
 | `72k-single-48k-discovered` | 1.4011 | 0.4270 | 0.2253 | `72k-single-48k-plain` | −0.0624 | 3.2× | +0.0100 | +0.0090 | **gate: result** — the three check planes, and all three columns rise |
 | `full-792k-see` | 0.9928 | 0.4980 | 0.2885 | `792k-slow-2880k-p34` | −0.0324 | 0.83× | +0.0025 | +0.0096 | **gate: inside the spread** — the best full-recipe line, 0.0065 short of the spread |
 | `full-792k-discovered` | 0.9969 | 0.4990 | 0.2888 | `792k-slow-2880k-p34` | −0.0283 | 0.73× | +0.0035 | +0.0099 | **gate: inside the spread** — all three columns rise, KL short of the spread |
-
+| `72k-single-48k-composed` | 1.3798 | 0.4360 | 0.2263 | `72k-single-48k-plain` | −0.0837 | 4.3× | +0.0190 | +0.0100 | **gate: result** — the four groups together beat every single group |
+| `full-792k-composed` | 0.9660 | 0.5155 | 0.2969 | `792k-slow-2880k-p34` | −0.0592 | 1.52× | +0.0200 | +0.0180 | **gate: result** — the four groups compose, and this is the best line measured |
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL
 rose by 1.8 spreads. One column cannot carry a verdict here; three are required,
@@ -96,4 +97,3 @@ is not a strength measure: a move can score better on all three columns and stil
 play worse, and nothing in this repository measures play yet. A Stockfish match
 harness is the missing half, deliberately deferred; until it exists, "result"
 means "moved the three measured numbers the right way", not "plays better".
-| `72k-single-48k-composed` | 1.3798 | 0.4360 | 0.2263 | `72k-single-48k-plain` | −0.0837 | 4.3× | +0.0190 | +0.0100 | **gate: result** — the four groups together beat every single group |

@@ -4,14 +4,16 @@ Which levers buy held-out KL? One holdout, one change per run: steps, data
 volume, capacity, the position encoding, the one-ply facts, schedule shape,
 lookahead and attention.
 
-The best line is `full-792k-see`: **KL 0.9928**, top-1 0.4980, overlap
-0.2885 on the holdout, 0.112 nats above the floor `H(p) = 0.8809`. It is 792,000
+The best line is `full-792k-composed`: **KL 0.9660**, top-1 0.5155, overlap
+0.2969 on the holdout, 0.085 nats above the floor `H(p) = 0.8809`. It is 792,000
 positions at 3.64 epochs and 2,880,000 samples through the ladder and its slow
-tail, with the 35-plane encoding and no search. `full-792k-discovered` is next at
-0.9969, and the `checks` group's own arm is 0.9996 — all three inside the spread
-of the 34-plane line they build on, `792k-slow-2880k-p34`, KL 1.0252, which is
-0.1420 better than the same schedule with 26 planes, 3.65× the spread. The last
-lever the gate calls a result is that encoding. The rest of this file is how each
+tail, with the 40-plane composed encoding and no search. It is the one arm at the
+top of the budget the gate calls a result: −0.0592 against the 34-plane line it
+builds on, `792k-slow-2880k-p34` (KL 1.0252), which is 1.52× the spread with
+top-1 and overlap rising too. The single-group arms sit inside the spread —
+`see` 0.9928, `discovered` 0.9969, `checks` 0.9996 — and the 34-plane encoding
+is 0.1420 better than the same schedule with 26 planes, 3.65× the spread. The
+rest of this file is how each lever was measured and
 lever was measured and what it cost.
 
 ## Design
@@ -622,7 +624,7 @@ playing strength.
 
 ## The levers, ranked
 
-The best line is 0.9928, 0.112 nats above the floor `H(p) = 0.8809`. Five levers
+The best line is 0.9660, 0.085 nats above the floor `H(p) = 0.8809`. Five levers
 moved it, in the order they paid, each read against the spread at its own budget:
 
 | lever | arm | KL | reference | ΔKL | × spread | gate |
