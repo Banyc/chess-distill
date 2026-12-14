@@ -21,5 +21,5 @@ eval.txt:   positions 2000 loss 1.8737 entropy 0.8809 kl 0.9928 overlap 0.2885 t
 verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.2789) this is
             kl -0.0324 = 0.83x the 0.0389 spread with top-1 +0.0025 and overlap +0.0096. All three
             columns rise, but KL lands 0.0065 short of the spread, so the gate records it as inside
-            the spread: the best full-recipe line measured here, and still not a result.
-            It is the only top-budget arm in this record that moves all three columns the right way.
+            the spread: not a result. It was the best line when it ran; the composed arm
+            measured later (0.9660) is the one that clears the gate.

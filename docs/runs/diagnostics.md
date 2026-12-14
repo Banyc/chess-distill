@@ -1,6 +1,6 @@
 # Where the 1.1672 sits: a global temperature and the teacher's own width
 
-Two readings on the best line, `792k-slow-2880k/final`, both eval-only: does a
+Two readings on the then-best line, `792k-slow-2880k/final`, both eval-only: does a
 single softmax temperature reduce the holdout KL, and how does the residual
 divide across the teacher's own entropy? The raw outputs are in
 `diagnostics-792k/`.

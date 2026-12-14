@@ -97,7 +97,7 @@ one-ply planes landed, `p34` the current one.
 | `792k-ladder-2496k` | 1.2275 | best ladder |
 | `792k-ladder-2496k-seed2` | 1.2664 | its second seed: 0.0389 spread |
 | `792k-d256-2496k` | 1.5113 | capacity at 2.5M samples |
-| `792k-slow-2880k` | **1.1672** | the best line |
+| `792k-slow-2880k` | **1.1672** | the best line before the encoding work; superseded by `792k-slow-2880k-p34` and `full-792k-composed` |
 | `240k-d10-ladder-874k` | 1.5377 | depth 10 at 240,200 positions |
 | `240k-d8-ladder-874k` | 1.5468 | depth 8 at the same budget |
 | `1192k-ladder-4339k` | 1.1944 | past the corpus knee |

@@ -13,8 +13,7 @@ builds on, `792k-slow-2880k-p34` (KL 1.0252), which is 1.52× the spread with
 top-1 and overlap rising too. The single-group arms sit inside the spread —
 `see` 0.9928, `discovered` 0.9969, `checks` 0.9996 — and the 34-plane encoding
 is 0.1420 better than the same schedule with 26 planes, 3.65× the spread. The
-rest of this file is how each lever was measured and
-lever was measured and what it cost.
+rest of this file is how each lever was measured and what it cost.
 
 ## Design
 
