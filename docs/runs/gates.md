@@ -96,3 +96,4 @@ is not a strength measure: a move can score better on all three columns and stil
 play worse, and nothing in this repository measures play yet. A Stockfish match
 harness is the missing half, deliberately deferred; until it exists, "result"
 means "moved the three measured numbers the right way", not "plays better".
+| `72k-single-48k-composed` | 1.3798 | 0.4360 | 0.2263 | `72k-single-48k-plain` | −0.0837 | 4.3× | +0.0190 | +0.0100 | **gate: result** — the four groups together beat every single group |

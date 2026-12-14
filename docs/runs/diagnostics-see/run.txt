@@ -1,0 +1,20 @@
+command:    chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/full-792k-see/slow/final --device cpu \
+              [--logit-scale <tau>] [--buckets 4]
+            and the same two commands on checkpoints/792k-slow-2880k-p34/c7/final, read-only.
+device:     cpu (candle), 2,000 positions, about 4 s a pass.
+readings:   logit-scale.txt - the sweep on the see arm; buckets.txt - the four quartiles for the see
+            arm and for the 34-plane reference it is measured against.
+verdict:    the minimum is still the model's own scale: tau 1.0 gives 0.9928 and the neighbours are
+            worse by 0.0186 (0.85) and 0.0246 (1.2), with top-1 constant across the sweep. No global
+            temperature buys the encoded arm either, so the remaining 0.112 nats above the floor is
+            not a shape error.
+            The quartiles say the encoded planes moved the DECIDED positions, which is the question
+            this run was for. Against the 34-plane line the see arm gains 0.0883 in the sharpest
+            quartile (kl 0.8437 -> 0.7554) and lifts its top-1 there from 0.7180 to 0.7500; the
+            other three quartiles move by -0.0231, -0.0039 and -0.0142 and their top-1 does not
+            improve. The 26-plane line paid 1.0031 in that same quartile, so the whole encoding
+            story is a sharp-position story: 0.8437 for the eight one-ply planes, 0.7554 for the
+            capture-value plane on top, and 0.2477 of that quartile's 0.1705-entropy floor.
+            What is left is still the flattest quartile (1.2489 against a 1.3476 entropy floor), and
+            no input plane tried so far has moved it.

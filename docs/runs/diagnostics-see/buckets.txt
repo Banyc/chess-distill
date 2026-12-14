@@ -1,0 +1,11 @@
+# quartiles of teacher entropy, tau 1.0, holdout-d10-2k
+# full-792k-see/slow/final
+bucket 1/4 positions 500 entropy 0.1705 loss 0.9259 kl 0.7554 top1 0.7500 overlap 0.5360
+bucket 2/4 positions 500 entropy 0.8224 loss 1.7207 kl 0.8983 top1 0.5240 overlap 0.3010
+bucket 3/4 positions 500 entropy 1.1831 loss 2.2517 kl 1.0685 top1 0.3960 overlap 0.1876
+bucket 4/4 positions 500 entropy 1.3476 loss 2.5965 kl 1.2489 top1 0.3220 overlap 0.1295
+# 792k-slow-2880k-p34/c7/final, the 34-plane reference the see arm is judged against
+bucket 1/4 positions 500 entropy 0.1705 loss 1.0142 kl 0.8437 top1 0.7180 overlap 0.5112
+bucket 2/4 positions 500 entropy 0.8224 loss 1.7438 kl 0.9214 top1 0.5600 overlap 0.2916
+bucket 3/4 positions 500 entropy 1.1831 loss 2.2556 kl 1.0724 top1 0.3860 overlap 0.1840
+bucket 4/4 positions 500 entropy 1.3476 loss 2.6107 kl 1.2631 top1 0.3180 overlap 0.1288

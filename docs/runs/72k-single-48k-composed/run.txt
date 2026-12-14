@@ -1,0 +1,18 @@
+command:    chess-distill train-gpu --data data/corpus-72k \
+              --model-config configs/model/composed.toml \
+              --train-config docs/runs/72k-single-48k-plain/train.toml \
+              --out checkpoints/72k-single-48k-composed --model plain
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/72k-single-48k-composed/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, alone.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 814597 = the facts encoding's 813,829 plus six 128-wide embedding rows
+note:       the composition no single-group arm could test: the facts encoding plus the check group
+            (in check, the squares attacking the opposing king, the pieces whose departure uncovers a
+            check), the capture-value plane, and the two king-pressure planes - 40 planes in all.
+eval.txt:   positions 2000 loss 2.2607 entropy 0.8809 kl 1.3798 overlap 0.2263 top1 0.4360 value 0.1626
+verdict:    against 72k-single-48k-plain (1.4635, top1 0.4170, overlap 0.2163): kl -0.0837 = 4.3x the
+            0.0195 spread, top-1 +0.0190, overlap +0.0100. All three columns rise by more than any
+            single-group screen did (discovered -0.0624, see -0.0212), so the groups do add: the
+            composition is the strongest 48,000-sample result measured here and clears the gate.
+            It carries to the 792k recipe.
