@@ -80,6 +80,9 @@ so the table holds the numbers every verdict is computed from.
 | `full-792k-checks` | 0.9996 | 0.5060 | 0.2859 | `792k-slow-2880k` | −0.1676 | 4.3× | +0.0545 | +0.0350 | **gate: result** — over the 26-plane line, and it is the cheapest of the two additions |
 | `full-792k-wide` | 1.0363 | 0.4870 | 0.2731 | `792k-slow-2880k-p34` | +0.0111 | 0.29× | −0.0085 | −0.0058 | **gate: inside the spread** — capacity at samples falls on all three columns |
 | `full-792k-loop` | 1.0493 | 0.5015 | 0.2748 | `792k-slow-2880k-p34` | +0.0241 | 0.62× | +0.0060 | −0.0041 | **gate: inside the spread** — the tied second pass does not pay at this budget |
+| `72k-single-48k-discovered` | 1.4011 | 0.4270 | 0.2253 | `72k-single-48k-plain` | −0.0624 | 3.2× | +0.0100 | +0.0090 | **gate: result** — the three check planes, and all three columns rise |
+| `full-792k-see` | 0.9928 | 0.4980 | 0.2885 | `792k-slow-2880k-p34` | −0.0324 | 0.83× | +0.0025 | +0.0096 | **gate: inside the spread** — the best full-recipe line, 0.0065 short of the spread |
+| `full-792k-discovered` | 0.9969 | 0.4990 | 0.2888 | `792k-slow-2880k-p34` | −0.0283 | 0.73× | +0.0035 | +0.0099 | **gate: inside the spread** — all three columns rise, KL short of the spread |
 
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL
@@ -92,5 +95,4 @@ It blocks one failure — hedging toward the teacher's tail — and nothing else
 is not a strength measure: a move can score better on all three columns and still
 play worse, and nothing in this repository measures play yet. A Stockfish match
 harness is the missing half, deliberately deferred; until it exists, "result"
-means "moved the three measured numbers the right way", not "plays better".| `72k-single-48k-discovered` | 1.4011 | 0.4270 | 0.2253 | `72k-single-48k-plain` | −0.0624 | 3.2× | +0.0100 | +0.0090 | **gate: result** — the three check planes, and all three columns rise |
-| `full-792k-see` | 0.9928 | 0.4980 | 0.2885 | `792k-slow-2880k-p34` | −0.0324 | 0.83× | +0.0025 | +0.0096 | **gate: inside the spread** — the best full-recipe line, 0.0065 short of the spread |
+means "moved the three measured numbers the right way", not "plays better".

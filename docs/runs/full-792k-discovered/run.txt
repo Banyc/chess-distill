@@ -1,0 +1,23 @@
+command:    six ladder cycles, chained, then the slow tail
+            chess-distill train-gpu --data data/corpus-792k \
+              --model-config configs/model/discovered.toml \
+              --train-config docs/runs/792k-ladder-2496k/cycle<i>.toml \
+              --out checkpoints/full-792k-discovered/c<i> --model plain \
+              [--resume checkpoints/full-792k-discovered/c<i-1>/final]
+            i from 1 to 6, then the same train-gpu with
+              --train-config docs/runs/792k-slow-2880k/train.toml
+              --out checkpoints/full-792k-discovered/slow --resume checkpoints/full-792k-discovered/c6/final
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/full-792k-discovered/slow/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, run alone.
+samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
+parameters: 814213 = the facts encoding's 813,829 plus three 128-wide embedding rows
+note:       the strongest 48,000-sample screen carried to the full recipe: the facts encoding plus
+            in check, the squares that attack the opposing king, and the pieces whose departure
+            uncovers a check.
+eval.txt:   positions 2000 loss 1.8778 entropy 0.8809 kl 0.9969 overlap 0.2888 top1 0.4990 value 0.0906
+verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.2789) this is
+            kl -0.0283 = 0.73x the 0.0389 spread with top-1 +0.0035 and overlap +0.0099. All three
+            columns rise and KL lands inside the spread, so the gate records it as inside the spread.
+            With `see` (0.9928) it is the second of the two encoded arms that move every column the
+            right way; neither separates from the 34-plane line at 2.88M samples.
