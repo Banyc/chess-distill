@@ -37,3 +37,7 @@ verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.27
 moved:      after the run the checkpoints were copied to the default workspace, so
             checkpoints/full-792k-checks/ is where the weights are; the copy there re-scored to the same
             eval.txt line.
+contention: the device was shared for the first half: a parallel 792k encoded run (the 34-plane
+            ladder, whose c7 finished at 01:01 on 12-13) was alive while this arm's cycle 1 ran, and
+            the arm finished at 12:05 on 12-13 alone. No clock is recorded here and no contention
+            claim is made from one.

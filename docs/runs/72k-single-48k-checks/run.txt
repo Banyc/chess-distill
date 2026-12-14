@@ -16,3 +16,6 @@ reading:    gate: bought by hedging, not a result. KL falls 0.0541 - 2.8x the 0.
             flattening the peak toward the teacher's tail.
 moved:      after the run the checkpoints were copied to the default workspace, so
             checkpoints/72k-single-48k-checks/ is where the weights are.
+contention: the device was shared: a parallel 792k encoded run was alive on the same integrated GPU
+            throughout this arm (its last cycle finished at 01:01 on 12-13, this arm at 23:54 on
+            12-12), so the clock is not a measurement here and no contention claim is made from it.

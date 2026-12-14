@@ -40,10 +40,11 @@ the four-run 48k spread measured here, 0.0195.
 ## What this does not settle
 
 One seed per arm, screened at 0.67 epochs. `checks` moves KL furthest but the
-rule records it as bought by hedging, so the arm the gate makes a result is
-`see` (all three columns up, 1.09× the spread). `see` is therefore the one
-carried to the top budget; `checks` was measured there too, and its recovery of
-top-1 at 2.88M samples does not retroactively make the 48,000-sample screen a
+rule records it as bought by hedging. The gate makes two arms results -
+`discovered` (all three columns up, 3.2× the spread) and `see` (all three up,
+1.09×) - and both are carried to the top budget. `checks` was carried as well,
+to see whether its 48,000-sample hedging reading survives the bigger budget; its
+recovery of top-1 at 2.88M samples does not retroactively make the screen a
 result.
 
 ## Where `checks` gains

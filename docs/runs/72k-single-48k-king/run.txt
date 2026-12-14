@@ -13,3 +13,6 @@ note:       one group against the control: the facts encoding plus the attack an
             Read against 72k-single-48k-plain (kl 1.4635) and the four-run 48k spread of 0.0195.
 moved:      after the run the checkpoints were copied to the default workspace, so
             checkpoints/72k-single-48k-king/ is where the weights are.
+contention: the device was shared: a parallel 792k encoded run was alive on the same integrated GPU
+            throughout this arm (its last cycle finished at 01:01 on 12-13, this arm at 23:54 on
+            12-12), so the clock is not a measurement here and no contention claim is made from it.

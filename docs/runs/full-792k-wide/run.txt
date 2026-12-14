@@ -35,3 +35,5 @@ verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.27
 moved:      after the run the checkpoints were copied to the default workspace, so
             checkpoints/full-792k-wide/ is where the weights are; the copy there re-scored to the same
             eval.txt line.
+contention: the device was not shared: no other training process was on the integrated GPU during this
+            arm. No clock is recorded here, so nothing in the record depends on that.

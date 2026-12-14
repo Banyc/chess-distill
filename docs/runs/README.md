@@ -779,13 +779,14 @@ chess-distill plot --curve docs/runs/checks-buckets.csv \
   records.
 - The three columns rank runs by agreement with the teacher's distribution, so a
   gate result means the measurements moved.
-- The arm the gate made a result is `72k-single-48k-see`: all three columns rise,
-  1.09× the 48,000-sample spread. `checks` moves KL further (2.8×) but the gate
-  records it as bought by hedging, so `see` is the one carried to the top budget.
+- Two arms are gate results and both are carried to the top budget: `discovered`
+  (1.4011, all three columns up, 3.2× the spread) and `see` (1.4423, all three
+  columns up, 1.09×). `checks` moves KL further than either (2.8×) but the gate
+  records it as bought by hedging, and it was carried anyway to see whether that
+  reading survives the budget.
 - `discovered` is the third plane of that group — the pieces whose departure
   uncovers a check — and it is the strongest screen measured here: 1.4011, top-1
-  +0.0100, overlap +0.0090, 3.2× the spread, all three columns up. It is carried
-  to the top budget alongside `see`.
+  +0.0100, overlap +0.0090, 3.2× the spread, all three columns up.
 - `src/board` is outside this record's arm work and its changes did not come from
   it: `mv::mirror_index` and `position::mirror180` arrived with the symmetry
   feature that was merged from the encoding workspace
