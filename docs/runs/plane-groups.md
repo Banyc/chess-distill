@@ -64,3 +64,21 @@ fact about decided positions, and it pays where the teacher is decided. It does
 nothing for the ambiguous tail, where the remaining error is not about checks.
 
 ![control and checks against teacher entropy](figures/fig-checks-buckets.svg)
+
+## The two encoded arms at the full recipe
+
+Both gate results were carried to 792k × 2.88M and scored against the 34-plane
+line (`792k-slow-2880k-p34`: 1.0252, top-1 0.4955, overlap 0.2789).
+
+| arm | planes | kl | Δ vs 34-plane | ×spread | top-1 | overlap | gate |
+|---|---|---|---|---|---|---|---|
+| `full-792k-see` | 35 | **0.9928** | −0.0324 | 0.83× | 0.4980 | 0.2885 | inside the spread: all three rise |
+| `full-792k-discovered` | 37 | 0.9969 | −0.0283 | 0.73× | 0.4990 | 0.2888 | inside the spread: all three rise |
+
+Neither separates from the 34-plane line by the 0.0389 gate: `see` lands 0.0065
+short and `discovered` 0.0106 short, both with top-1 and overlap above the
+reference. They are the only top-budget arms here that move all three columns
+the right way, and `see` is the best line this repository has measured. The
+honest summary is that the encoded planes keep paying after 2.88M samples but by
+less than one seed's spread, so the effect is real in direction and unproven in
+size.
