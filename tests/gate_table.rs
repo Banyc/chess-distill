@@ -302,3 +302,48 @@ fn the_tables_agree_with_each_other_and_with_the_records() {
         );
     }
 }
+
+/// The three differences a verdict prints are the row's own columns minus the
+/// reference row's, so a stale baseline cannot sit in the table unnoticed.
+#[test]
+fn the_printed_differences_follow_from_the_two_rows() {
+    let (_, rows) = gate();
+    let printed: HashMap<&str, &Row> = rows.iter().map(|row| (row.arm.as_str(), row)).collect();
+    for row in &rows {
+        let Some(reference) = &row.reference else {
+            continue;
+        };
+        let baseline = printed
+            .get(reference.as_str())
+            .unwrap_or_else(|| panic!("line {}: `{reference}` has no row", row.line));
+        let pairs: [(f64, f64, f64, &str); 3] = [
+            (
+                row.kl - baseline.kl,
+                row.delta_kl.expect("a verdict row prints ΔKL"),
+                2e-3,
+                "KL",
+            ),
+            (
+                row.top1 - baseline.top1,
+                row.delta_top1.expect("a verdict row prints Δtop-1"),
+                2e-3,
+                "top-1",
+            ),
+            (
+                row.overlap - baseline.overlap,
+                row.delta_overlap.expect("a verdict row prints Δoverlap"),
+                2e-3,
+                "overlap",
+            ),
+        ];
+        for (computed, claimed, tolerance, what) in pairs {
+            assert!(
+                (computed - claimed).abs() < tolerance,
+                "line {}: `{}` against `{reference}` prints Δ{what} {claimed:+.4}, the two rows \
+                 give {computed:+.4}",
+                row.line,
+                row.arm
+            );
+        }
+    }
+}
