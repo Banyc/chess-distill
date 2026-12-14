@@ -60,3 +60,28 @@ depth 8, so the labels are the next axis rather than the architecture: a corpus
 of the same positions labelled deeper, and the same positions with more of them.
 `full-1192k-composed` — the composed encoding on the 1.19M-position corpus at the
 same 2.88M samples — is the first of those and is running.
+
+## Labels: depth 8 against depth 10, same positions
+
+`docs/runs/labels-d8-vs-d10/`: 100,000 positions from one walk, labelled at depth
+8 and at depth 10, trained with the composed encoding for 600,000 samples each,
+scored on `holdout-d10-2k`.
+
+| labels | kl | top-1 | overlap |
+|---|---|---|---|
+| depth 8 | **1.2135** | 0.4530 | 0.2496 |
+| depth 10 | 1.2380 | 0.4545 | 0.2664 |
+
+The deeper teacher is 0.0245 worse on KL, better on overlap: the peak-for-tail
+trade. And the two teachers are only 0.42-0.48 nats apart on the same positions,
+so a student that fitted its labels exactly would still be 0.42 from the scoring
+teacher while these arms are at 1.21 — the fitting error is more than twice the
+label ceiling. Relabelling is not the lever.
+
+## More distinct positions at fixed samples
+
+`full-1192k-composed` ran the composed encoding on the 1.19M-position corpus for
+the same 2.88M samples (2.4 epochs). Its first two cycles were 1.3129 and 1.2641
+against the 792k corpus's 1.2968 and 1.2568 at the same steps: worse at every
+matched point, which repeats the 26-plane finding that the corpus knee is at
+792,000 positions at this sample budget. The run was stopped at cycle 3.
