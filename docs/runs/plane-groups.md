@@ -78,8 +78,9 @@ line (`792k-slow-2880k-p34`: 1.0252, top-1 0.4955, overlap 0.2789).
 
 Neither separates from the 34-plane line by the 0.0389 gate: `see` lands 0.0065
 short and `discovered` 0.0106 short, both with top-1 and overlap above the
-reference. They are the only top-budget arms here that move all three columns
-the right way, and `see` is the best line this repository has measured. The
+reference. Both move all three columns the right way and both sit inside the spread;
+the composed encoding measured later is the only top-budget arm that beats it, and
+`docs/runs/full-792k-composed/run.txt` is the record that does so. The
 honest summary is that the encoded planes keep paying after 2.88M samples but by
 less than one seed's spread, so the effect is real in direction and unproven in
 size.

@@ -604,8 +604,8 @@ hedge, and it is free at inference: eight more planes, nothing added to the
 search.
 
 `full-792k-see` adds the `see` group to those planes — 35 in all — and runs the
-same schedule: **0.9928**, top-1 0.4980, overlap 0.2885, the lowest holdout KL
-measured here. It is −0.0324 against the 34-plane line, 0.83× the spread, so the
+same schedule: **0.9928**, top-1 0.4980, overlap 0.2885, second only to the
+composed encoding below. It is −0.0324 against the 34-plane line, 0.83× the spread, so the
 gate records it inside the spread: all three columns move the right way, and KL
 is too small at this budget to separate from a seed. `full-792k-discovered`
 (37 planes) is 0.9969 with the same three columns up, and `full-792k-checks`
@@ -618,14 +618,19 @@ the spread) and the `discovered` one by more (0.0624, 3.2×); neither separates 
 ![the 34-plane encoding against the 26-plane line at the top of the budget](figures/fig-claim-exploit.svg) Details: `plane-groups.md`, `attention-arms.md`, `diagnostics.md`,
 `gates.md`.
 
-The gate is not a strength measure: the best line scored 0.120 against Stockfish
-skill 0 over 200 games (`strength/`), so none of these numbers is a claim about
-playing strength.
+The gate is not a strength measure, and the record no longer leaves that to
+inference. `strength-compare/` runs 200 games each at Stockfish skill 0, 20 ms a
+move, on the cpu device: `full-792k-see` (0.9928) scored 0.300 and the 34-plane
+`792k-slow-2880k-p34` (1.0252) 0.207, a 0.093 gap at about 2.2 standard errors in
+favour of the lower-KL arm. The direction agrees with the gate; the size is not
+established, and an earlier arm scored 0.120 against the same opponent (`strength/`).
+So a gate result here is still a statement about the three measured columns, and
+the match is the separate reading that says whether they moved play.
 
 ## The levers, ranked
 
-The best line is 0.9660, 0.085 nats above the floor `H(p) = 0.8809`. Five levers
-moved it, in the order they paid, each read against the spread at its own budget:
+The best line is 0.9660, 0.085 nats above the floor `H(p) = 0.8809`. The levers
+below are in the order they paid, each read against the spread at its own budget:
 
 | lever | arm | KL | reference | ΔKL | × spread | gate |
 |---|---|---|---|---|---|---|
@@ -633,11 +638,14 @@ moved it, in the order they paid, each read against the spread at its own budget
 | the eight one-ply planes, at 48,000 samples | `72k-single-48k-p34` | 1.4537 | 1.6765 | −0.2228 | 11.4× | result |
 | the same planes at the top of the curve | `792k-slow-2880k-p34` | 1.0252 | 1.1672 | −0.1420 | 3.65× | result |
 | a slow tail on the ladder | `792k-slow-2880k` | 1.1672 | 1.2275 | −0.0603 | 1.55× | result |
+| the four groups composed, at the top of the curve | `full-792k-composed` | 0.9660 | 1.0252 | −0.0592 | 1.52× | result |
 | more samples on one corpus | `72k-slow-1152k` | 1.5675 | 1.5963 | −0.0288 | 1.09× | inside the spread |
 | the `checks` group at that budget | `full-792k-checks` | 0.9996 | 1.0252 | −0.0256 | 0.66× | inside the spread |
 
-The corpus is the largest single buy and the encoding is the cheapest: eight
-planes, in the input, nothing searched. Everything else measured here costs more
+The corpus is the largest single buy and the encoding is the cheapest: forty
+planes in all - the eight one-ply facts and then the four groups composed - in the
+input, nothing searched, and each step of it a gate result at the top of the
+curve (0.1420 for the facts, 0.0592 for the groups). Everything else measured here costs more
 than it returns, or returns nothing. The wider model loses at every budget it was
 tried — 768,000 samples 0.0521
 above its 128-wide twin, 2,496,000 samples 0.2838 above — and the batch-128
