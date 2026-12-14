@@ -4,15 +4,15 @@ Which levers buy held-out KL? One holdout, one change per run: steps, data
 volume, capacity, the position encoding, the one-ply facts, schedule shape,
 lookahead and attention.
 
-The best line is `full-792k-checks`: **KL 0.9996**, top-1 0.5060, overlap
-0.2859 on the holdout, 0.119 nats above the floor `H(p) = 0.8809`. It is 792,000
+The best line is `full-792k-see`: **KL 0.9928**, top-1 0.4980, overlap
+0.2885 on the holdout, 0.112 nats above the floor `H(p) = 0.8809`. It is 792,000
 positions at 3.64 epochs and 2,880,000 samples through the ladder and its slow
-tail, with the 36-plane encoding and no search. The last lever the gate calls a
-result is the 34-plane encoding it builds on — `792k-slow-2880k-p34`, KL 1.0252,
-0.1420 better than the same schedule with 26 planes, 3.65× the spread. The
-`checks` group adds a further 0.0256, 0.66× of a spread, which the gate records
-as inside the spread. The rest of this file is how each lever was measured and
-what it cost.
+tail, with the 35-plane encoding and no search. `full-792k-discovered` is next at
+0.9969, and the `checks` group's own arm is 0.9996 — all three inside the spread
+of the 34-plane line they build on, `792k-slow-2880k-p34`, KL 1.0252, which is
+0.1420 better than the same schedule with 26 planes, 3.65× the spread. The last
+lever the gate calls a result is that encoding. The rest of this file is how each
+lever was measured and what it cost.
 
 ## Design
 
@@ -599,13 +599,15 @@ overlap 0.2509 → 0.2789 both rising. Under the gate that is a result, not a
 hedge, and it is free at inference: eight more planes, nothing added to the
 search.
 
-`full-792k-checks` adds the `checks` group to those planes — 36 in all — and runs
-the same schedule: **0.9996**, top-1 0.5060, overlap 0.2859, the lowest holdout
-KL measured here. It is −0.0256 against the 34-plane line, 0.66× the spread, so
-the gate records it inside the spread: all three columns move the right way, and
-KL is too small at this budget to separate from a seed. The `checks` group
-separates at 48,000 samples (0.0541, 2.8× the spread) and not at 2,880,000,
-which is what a small effect does as the budget closes the gap.
+`full-792k-see` adds the `see` group to those planes — 35 in all — and runs the
+same schedule: **0.9928**, top-1 0.4980, overlap 0.2885, the lowest holdout KL
+measured here. It is −0.0324 against the 34-plane line, 0.83× the spread, so the
+gate records it inside the spread: all three columns move the right way, and KL
+is too small at this budget to separate from a seed. `full-792k-discovered`
+(37 planes) is 0.9969 with the same three columns up, and `full-792k-checks`
+(36 planes) is 0.9996. The `see` group separates at 48,000 samples (0.0212, 1.09×
+the spread) and the `discovered` one by more (0.0624, 3.2×); neither separates at
+2,880,000, which is what a small effect does as the budget closes the gap.
 
 ![the exploit run's training loss, seven cycles](figures/fig-loss-exploit.svg)
 
@@ -618,7 +620,7 @@ playing strength.
 
 ## The levers, ranked
 
-The best line is 0.9996, 0.119 nats above the floor `H(p) = 0.8809`. Five levers
+The best line is 0.9928, 0.112 nats above the floor `H(p) = 0.8809`. Five levers
 moved it, in the order they paid, each read against the spread at its own budget:
 
 | lever | arm | KL | reference | ΔKL | × spread | gate |

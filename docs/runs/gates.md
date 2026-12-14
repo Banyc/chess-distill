@@ -58,7 +58,7 @@ so the table holds the numbers every verdict is computed from.
 | `72k-single-48k-la64` | 1.2619 | 0.4610 | 0.2580 | `72k-single-48k` | −0.2097 | 10.8× | +0.0510 | +0.0396 | **gate: result** — breadth pays, and it is search |
 | `72k-single-48k-la8p2` | 1.4775 | 0.4555 | 0.2407 | `72k-single-48k` | +0.0059 | 0.30× | +0.0455 | +0.0223 | **gate: inside the spread** |
 | `72k-single-48k-la64-plain` | 1.5976 | 0.3905 | 0.1514 | `72k-single-48k` | +0.1260 | 6.5× | −0.0195 | −0.0670 | **gate: not a result** — removing the search costs more than never having it |
-| `792k-slow-2880k-p34` | 1.0252 | 0.4950 | 0.2789 | `792k-slow-2880k` | −0.1420 | 3.65× | +0.0435 | +0.0280 | **gate: result** — the eight planes pay at the top of the curve |
+| `792k-slow-2880k-p34` | 1.0252 | 0.4955 | 0.2789 | `792k-slow-2880k` | −0.1420 | 3.65× | +0.0435 | +0.0280 | **gate: result** — the eight planes pay at the top of the curve |
 | `72k-single-48k-pins` | 1.4921 | 0.4085 | 0.2156 | `72k-single-48k-plain` | +0.0286 | 1.47× | −0.0085 | −0.0007 | **gate: not a result** — KL rises |
 | `72k-single-48k-checks` | 1.4094 | 0.4155 | 0.2242 | `72k-single-48k-plain` | −0.0541 | 2.8× | −0.0015 | +0.0079 | **gate: bought by hedging, not a result** — KL falls 2.8× and top-1 falls with it |
 | `72k-single-48k-see` | 1.4423 | 0.4260 | 0.2236 | `72k-single-48k-plain` | −0.0212 | 1.09× | +0.0090 | +0.0073 | **gate: result** — all three clear |
@@ -76,7 +76,7 @@ so the table holds the numbers every verdict is computed from.
 | `792k-ladder-2496k` | 1.2275 | 0.4290 | 0.2366 | — | — | — | — | — | reference: the six-cycle ladder at 2,496,000 samples |
 | `792k-slow-2880k` | 1.1672 | 0.4515 | 0.2509 | — | — | — | — | — | reference: the best line |
 | `792k-slow-2880k` | 1.1672 | 0.4515 | 0.2509 | `792k-ladder-2496k` | −0.0603 | 1.55× | +0.0225 | +0.0143 | **gate: result** — the slow tail pays: the same ladder, one more cycle, and all three columns rise |
-| `full-792k-checks` | 0.9996 | 0.5060 | 0.2859 | `792k-slow-2880k-p34` | −0.0256 | 0.66× | +0.0110 | +0.0070 | **gate: inside the spread** — the checks group adds nothing the spread can see at this budget |
+| `full-792k-checks` | 0.9996 | 0.5060 | 0.2859 | `792k-slow-2880k-p34` | −0.0256 | 0.66× | +0.0105 | +0.0070 | **gate: inside the spread** — the checks group adds nothing the spread can see at this budget |
 | `full-792k-checks` | 0.9996 | 0.5060 | 0.2859 | `792k-slow-2880k` | −0.1676 | 4.3× | +0.0545 | +0.0350 | **gate: result** — over the 26-plane line, and it is the cheapest of the two additions |
 | `full-792k-wide` | 1.0363 | 0.4870 | 0.2731 | `792k-slow-2880k-p34` | +0.0111 | 0.29× | −0.0085 | −0.0058 | **gate: inside the spread** — capacity at samples falls on all three columns |
 | `full-792k-loop` | 1.0493 | 0.5015 | 0.2748 | `792k-slow-2880k-p34` | +0.0241 | 0.62× | +0.0060 | −0.0041 | **gate: inside the spread** — the tied second pass does not pay at this budget |

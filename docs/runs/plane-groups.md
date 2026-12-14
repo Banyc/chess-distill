@@ -28,7 +28,7 @@ the four-run 48k spread measured here, 0.0195.
   and a column that falls cannot be licensed by one that rises.
 - **Capture values pay, cleanly.** `see`, one plane of swap-list value per
   square, clears all three gates: KL −0.0212, top-1 +0.0090, overlap +0.0073.
-  It is the only arm with no caveat.
+  It is the first arm with no caveat; `discovered` is the second and the larger.
 - **Pins lose.** The one group aimed at the tied-loop hypothesis is the worst of
   the five (+0.0286) — handing over the pinned squares does not buy what two
   tied passes failed to.

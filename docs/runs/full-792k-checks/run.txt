@@ -16,7 +16,7 @@ data:       this workspace has no data/ or checkpoints/ of its own, both being i
             were read from the default checkout and the checkpoints written here, then moved there.
 device:     burn's Vulkan backend on the integrated GPU; the train configs' device field names it.
 samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
-note:       the winning screen arm at the full recipe: the facts encoding plus the enemy king's attack zone and the in-check bit (36 planes). The baseline is 792k-slow-2880k's kl 1.1672, the gate 0.0389.
+note:       the checks screen arm at the full recipe: the facts encoding plus the enemy king's attack zone and the in-check bit (36 planes). The baseline is 792k-slow-2880k's kl 1.1672, the gate 0.0389.
 baseline:   the like-for-like reference is the 34-plane 792k run
             (checkpoints/792k-slow-2880k-p34/c7/final), scored read-only on holdout-d10-2k at
             01:01: kl 1.0252, top1 0.4955, overlap 0.2789. The 26-plane best line is 1.1672.
