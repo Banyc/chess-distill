@@ -1,0 +1,23 @@
+command:    chess-distill train-gpu --data data/corpus-72k \
+              --model-config configs/model/composed-la64.toml \
+              --train-config docs/runs/72k-single-48k-plain/train.toml \
+              --out checkpoints/72k-single-48k-composed-la64 --model plain
+            the model config is the composed 40-plane encoding with lookahead = 64, one ply: every
+            legal move of a position is scored by the value of the child it leads to, from the same
+            trunk, and the search runs inside the training forward pass.
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/72k-single-48k-composed-la64/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, alone.
+clock:      4,043 s for 1,500 steps = 2.70 s/step, against 0.15 s/step for the same arm without the
+            search: the search costs 18x per step at batch 32, because every position encodes and
+            forwards its own children.
+samples:    48,000 (1,500 steps at batch 32) on 72,000 positions = 0.67 epochs
+parameters: 814,597, the same count as the composed arm: the lookahead adds none.
+note:       the composed encoding with search in the loop, screened against the same arm without it.
+eval.txt:   positions 2000 loss 2.0243 entropy 0.8809 kl 1.1434 overlap 0.2722 top1 0.4760 value 0.1631
+verdict:    against 72k-single-48k-composed (1.3798, top1 0.4360, overlap 0.2263): kl -0.2364 =
+            12.1x the 0.0195 spread, top-1 +0.0400, overlap +0.0459. All three columns rise by an
+            order of magnitude more than any input plane managed, so this is a gate result and the
+            largest single move measured in this repository since the 34-plane encoding.
+            The cost is the point that decides what follows: 2.70 s/step means a full 90,000-step
+            recipe is 67 h, so the full arm is run at the largest budget that fits and says so.

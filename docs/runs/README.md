@@ -5,7 +5,8 @@ volume, capacity, the position encoding, the one-ply facts, schedule shape,
 lookahead and attention.
 
 The best line is `full-792k-composed`: **KL 0.9660**, top-1 0.5155, overlap
-0.2969 on the holdout, 0.085 nats above the floor `H(p) = 0.8809`. It is 792,000
+0.2969 on the holdout; its loss is 1.8469 against that holdout's floor
+`H(p) = 0.8809`, so the 0.9660 nats of KL are what is open. It is 792,000
 positions at 3.64 epochs and 2,880,000 samples through the ladder and its slow
 tail, with the 40-plane composed encoding and no search. It is the one arm at the
 top of the budget the gate calls a result: −0.0592 against the 34-plane line it
@@ -86,9 +87,9 @@ the wrong order.
 
 Two numbers say the budget is still small: the best run is 1.67 nats from the
 teacher, and B has not fitted its own corpus either — its training KL is
-1.5654, 0.11 below its holdout KL and 0.68 above the floor. More steps on
-72,000 positions are untested; the only reason to expect less overfitting than
-A showed is that the corpus is six times larger.
+1.5654, 0.11 below its holdout KL. More steps on 72,000 positions are untested;
+the only reason to expect less overfitting than A showed is that the corpus is
+six times larger.
 
 The next buys, in the order these measurements rank them: depth-10 volume, then
 a longer run on it, then capacity at that larger sample budget.
@@ -628,8 +629,9 @@ the match is the separate reading that says whether they moved play.
 
 ## The levers, ranked
 
-The best line is 0.9660, 0.085 nats above the floor `H(p) = 0.8809`. The levers
-below are in the order they paid, each read against the spread at its own budget:
+The best line is 0.9660, with `loss 1.8469` against the floor `H(p) = 0.8809`.
+The levers below are in the order they paid, each read against the spread at its
+own budget:
 
 | lever | arm | KL | reference | ΔKL | × spread | gate |
 |---|---|---|---|---|---|---|

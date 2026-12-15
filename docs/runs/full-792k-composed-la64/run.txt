@@ -1,0 +1,19 @@
+command:    chess-distill train-gpu --data data/corpus-792k \
+              --model-config configs/model/composed-la64.toml \
+              --train-config docs/runs/full-792k-composed-la64/train.toml \
+              --out checkpoints/full-792k-composed-la64 --model plain
+            one 24,000-step cycle at lr 3e-4 cosine to 3e-5, warmup 500, a save every 4,000.
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/full-792k-composed-la64/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, alone.
+budget:     24,000 steps = 768,000 samples = 0.97 epochs over 792,000 positions. The full recipe is
+            90,000 steps, and the screen measured 2.70 s/step for this configuration, so the full
+            recipe would be about 67 h; 24,000 steps is the largest budget that fits the goal, which
+            is the blocker rule's instruction rather than a choice about what would be best.
+            Everything else is identical to `full-792k-composed`: same corpus, same encoding, same
+            optimizer, only the search in the loop and the shorter schedule.
+baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969 at 2,880,000 samples;
+            the gate at 792k is 0.0389.
+note:       the search is not an inference trick here: the arm is scored with the lookahead on, as
+            the 48,000-sample screen was, so the comparison answers whether search in the loop is
+            worth its 18x per-step cost.

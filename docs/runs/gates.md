@@ -92,6 +92,7 @@ so the table holds the numbers every verdict is computed from.
 | `72k-single-48k-composedmob` | 1.3808 | 0.4285 | 0.2329 | `72k-single-48k-composed` | +0.0010 | 0.05× | −0.0075 | +0.0066 | **gate: inside the spread** |
 | `72k-single-48k-composed-6l` | 1.3758 | 0.4340 | 0.2233 | `72k-single-48k-composed` | −0.0040 | 0.21× | −0.0020 | −0.0030 | **gate: inside the spread** |
 | `72k-single-48k-composed-dff1024` | 1.3752 | 0.4410 | 0.2263 | `72k-single-48k-composed` | −0.0046 | 0.24× | +0.0050 | +0.0000 | **gate: inside the spread** |
+| `72k-single-48k-composed-la64` | 1.1434 | 0.4760 | 0.2722 | `72k-single-48k-composed` | −0.2364 | 12.1× | +0.0400 | +0.0459 | **gate: result** — the search in the loop beats every input plane by an order of magnitude |
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL
 rose by 1.8 spreads. One column cannot carry a verdict here; three are required,

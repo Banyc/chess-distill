@@ -7,8 +7,8 @@ readings:   logit-scale.txt - the sweep on the see arm; buckets.txt - the four q
             arm and for the 34-plane reference it is measured against.
 verdict:    the minimum is still the model's own scale: tau 1.0 gives 0.9928 and the neighbours are
             worse by 0.0186 (0.85) and 0.0246 (1.2), with top-1 constant across the sweep. No global
-            temperature buys the encoded arm either, so the remaining 0.112 nats above the floor is
-            not a shape error.
+            temperature buys the encoded arm either, so the 0.9928 nats of KL it has left, on a
+            holdout whose floor is 0.8809, is not a shape error.
             The quartiles say the encoded planes moved the DECIDED positions, which is the question
             this run was for. Against the 34-plane line the see arm gains 0.0883 in the sharpest
             quartile (kl 0.8437 -> 0.7554) and lifts its top-1 there from 0.7180 to 0.7500; the
