@@ -1,0 +1,17 @@
+command:    chess-distill train-gpu --data data/corpus-792k \
+              --model-config configs/model/composed-wide.toml \
+              --train-config docs/runs/full-792k-composed-wide/train.toml \
+              --out checkpoints/full-792k-composed-wide --model plain
+            one 180,000-step cycle at lr 3e-4 cosine to 3e-5, warmup 1,000, a save every 20,000.
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/full-792k-composed-wide/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, alone.
+samples:    5,760,000 (180,000 steps at batch 32) on 792,000 positions = 7.28 epochs
+parameters: 2,194,261 = the wide shape (d_model 192, 5 layers, 12 heads, d_ff 768) on the composed
+            40-plane encoding; 2.7x the composed line's 814,597.
+baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969 at 2,880,000 samples;
+            the gate at 792k is 0.0389.
+note:       the untried cell the README has named since the capacity test: the wide shape lost at
+            fixed samples twice (0.0521 and 0.2838)
+            and it was already tested with 34 planes; here it gets both the richer encoding and
+            twice the samples.

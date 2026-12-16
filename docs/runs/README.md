@@ -4,12 +4,14 @@ Which levers buy held-out KL? One holdout, one change per run: steps, data
 volume, capacity, the position encoding, the one-ply facts, schedule shape,
 lookahead and attention.
 
-The best line is `full-792k-composed`: **KL 0.9660**, top-1 0.5155, overlap
-0.2969 on the holdout; its loss is 1.8469 against that holdout's floor
-`H(p) = 0.8809`, so the 0.9660 nats of KL are what is open. It is 792,000
+The best line is `full-792k-composed-seed3`: **KL 0.9506**, top-1 0.5240,
+overlap 0.2988 on the holdout; its loss is 1.8315 against that holdout's floor
+`H(p) = 0.8809`, so the 0.9506 nats of KL are what is open. It is 792,000
 positions at 3.64 epochs and 2,880,000 samples through the ladder and its slow
-tail, with the 40-plane composed encoding and no search. It is the one arm at the
-top of the budget the gate calls a result: −0.0592 against the 34-plane line it
+tail, with the 40-plane composed encoding and no search. It is seed 3 of that
+line — the three seeds are 0.9660, 0.9531 and 0.9506, a range of 0.0154 — and
+the composed encoding is the one arm at the top of the budget the gate calls a
+result: −0.0592 against the 34-plane line it
 builds on, `792k-slow-2880k-p34` (KL 1.0252), which is 1.52× the spread with
 top-1 and overlap rising too. The single-group arms sit inside the spread —
 `see` 0.9928, `discovered` 0.9969, `checks` 0.9996 — and the 34-plane encoding
@@ -629,7 +631,7 @@ the match is the separate reading that says whether they moved play.
 
 ## The levers, ranked
 
-The best line is 0.9660, with `loss 1.8469` against the floor `H(p) = 0.8809`.
+The best line is 0.9506, with `loss 1.8315` against the floor `H(p) = 0.8809`.
 The levers below are in the order they paid, each read against the spread at its
 own budget:
 

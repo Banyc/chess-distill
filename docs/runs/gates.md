@@ -28,7 +28,7 @@ Otherwise it is recorded as one of:
 | budget | spread | where it comes from |
 |---|---|---|
 | 312,000 positions | 0.0265 | `312k-ladder-768k` against `-seed2` |
-| 792,000 positions | **0.0389** | `792k-ladder-2496k` against `-seed2` |
+| 792,000 positions | **0.0389** | `792k-ladder-2496k` against `-seed2`; at 40 planes the three `full-792k-composed` seeds give 0.9660, 0.9531 and 0.9506, a range of 0.0154 |
 | 48,000 samples | **0.0195** | four `plain` runs on one path: `72k-single-48k-plain` 1.4635 and `72k-single-48k-seed{1,2,3}` 1.4652, 1.4776, 1.4830. Four draws make the range a lower bound on the spread |
 
 The gate uses the spread measured at the budget the arm ran at — **0.0195** at
@@ -94,6 +94,8 @@ so the table holds the numbers every verdict is computed from.
 | `72k-single-48k-composed-dff1024` | 1.3752 | 0.4410 | 0.2263 | `72k-single-48k-composed` | −0.0046 | 0.24× | +0.0050 | +0.0000 | **gate: inside the spread** |
 | `72k-single-48k-composed-la64` | 1.1434 | 0.4760 | 0.2722 | `72k-single-48k-composed` | −0.2364 | 12.1× | +0.0400 | +0.0459 | **gate: result** — the search in the loop beats every input plane by an order of magnitude |
 | `full-792k-composed-la64` | 0.9554 | 0.5325 | 0.2920 | `full-792k-composed` | −0.0106 | 0.27× | +0.0170 | −0.0049 | **gate: inside the spread** — search buys speed, the ceiling moves 0.27× |
+| `full-792k-composed-seed2` | 0.9531 | 0.5165 | 0.2992 | `full-792k-composed` | −0.0129 | 0.33× | +0.0010 | +0.0023 | **gate: inside the spread** — the 40-plane seed draw |
+| `full-792k-composed-seed3` | 0.9506 | 0.5240 | 0.2988 | `full-792k-composed` | −0.0154 | 0.40× | +0.0085 | +0.0019 | **gate: inside the spread** — the 40-plane seed draw |
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL
 rose by 1.8 spreads. One column cannot carry a verdict here; three are required,
