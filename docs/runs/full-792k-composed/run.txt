@@ -22,8 +22,9 @@ eval.txt:   positions 2000 loss 1.8469 entropy 0.8809 kl 0.9660 overlap 0.2969 t
 verdict:    against the 34-plane reference (kl 1.0252, top1 0.4955, overlap 0.2789) this is
             kl -0.0592 = 1.52x the 0.0389 spread, top-1 +0.0200 and overlap +0.0180. All three
             columns rise by more than the spread, so this is the first full-recipe arm in the
-            encoding line that the gate calls a result. It is also the lowest holdout KL measured
-            here: 0.9660, against 0.9928 for `see`, 0.9996 for `checks` and 1.0252 for the 34 planes
-            it builds on (and 1.1672 for the 26-plane line, 0.2012 = 5.2x the spread away).
+            encoding line that the gate calls a result. At the time it was the lowest holdout KL
+            measured — 0.9660 against 0.9928 for `see`, 0.9996 for `checks` and 1.0252 for the 34
+            planes it builds on (1.1672 for the 26-plane line, 0.2012 = 5.2x the spread away) — and
+            its own seeds later came in lower, at 0.9531 and 0.9506.
             The groups add at the top of the budget as well as at 48,000 samples, where the same
             composition was 4.3x the spread below the control.

@@ -23,12 +23,11 @@ wall-clock: 29,926 s = 8h18m for 24,000 steps = 1.25 s/step, against 0.25 s/step
 eval.txt:   positions 2000 loss 1.8363 entropy 0.8809 kl 0.9554 overlap 0.2920 top1 0.5325 value 0.1652
 verdict:    against `full-792k-composed` (0.9660, top1 0.5155, overlap 0.2969): kl -0.0106 = 0.27x
             the 0.0389 spread, top-1 +0.0170, overlap -0.0049. KL lands inside the spread and overlap
-            falls, so the gate records it inside the spread, not a result. It is the lowest holdout
-            KL measured here (0.9554) and the best top-1 (0.5325), on a sixth of the samples and 5x
+            falls, so the gate records it inside the spread, not a result. It holds the best top-1
+            measured here (0.5325), on a sixth of the samples and 5x
             the compute per step: search in the loop buys convergence speed, not a lower ceiling.
             Per step it is far ahead - at 8,000 steps it was 1.0595 against the composed ladder's
             1.2682 at step 12,000 - but by 24,000 steps the advantage over the 90,000-step composed
             line is 0.0106, and the value error is worse (0.1652 against 0.0823), so the search
             trades the value head away.
-metrics:    the 24,000-step per-step record is 1.6 MiB and the snapshot guard refuses it, so it stays
-            at checkpoints/full-792k-composed-la64/metrics.csv (ignored); the scored line is above.
+metrics:    metrics.csv here is the 24,000-step record of the scored run.

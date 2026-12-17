@@ -114,7 +114,8 @@ baseline that is +0.0002 - flat - with top-1 +0.0090 and overlap +0.0034; agains
 the best seed (0.9506) it is +0.0156 worse. Its own curve is the clearest reading:
 0.9600 at 120,000 steps and 0.9662 at 190,000, so the last 70,000 steps (2.24M
 samples) moved the KL not at all. Capacity has still not beaten the composed line
-at any budget tried; what it buys is the best top-1 measured.
+at any budget tried; what it buys is the best top-1 among the capacity arms (0.5245
+at 190,000), behind the lookahead arm's 0.5325.
 
 The run also exposed a throughput leak: resident memory grew about 8 MB/min and
 step time went from 0.38 s to 1.66 s by step 57,000, so it took nine processes -
