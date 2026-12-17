@@ -87,3 +87,40 @@ the same 2.88M samples (2.4 epochs). Its first two cycles were 1.3129 and 1.2641
 against the 792k corpus's 1.2968 and 1.2568 at the same steps: worse at every
 matched point, which repeats the 26-plane finding that the corpus knee is at
 792,000 positions at this sample budget. The run was stopped at cycle 3.
+
+## Search in the loop
+
+`72k-single-48k-composed-la64` (the composed encoding with lookahead = 64, one
+ply) scored 1.1434 at 48,000 samples against the composed arm's 1.3798: −0.2364
+= 12.1× the spread, top-1 +0.0400, overlap +0.0459. The largest single move
+measured here after the 34-plane encoding.
+
+At the top budget it does not repeat that. `full-792k-composed-la64`, 24,000
+steps (768,000 samples, 0.97 epochs) at 5× the per-step cost, landed 0.9554
+against the composed line's 0.9660: −0.0106 = 0.27× the spread, top-1 +0.0170,
+overlap −0.0049, value error 0.1652 against 0.0823. Inside the spread on KL,
+overlap falling, and the value head traded away. Per step it is far ahead (1.0595
+at 8,000 steps against the composed ladder's 1.2682 at 12,000), so the search
+buys convergence speed, not a lower ceiling — and it costs 18× per step at 48k
+and 5× at 792k.
+
+## Capacity with more samples
+
+`full-792k-composed-wide` (d_model 192, 5 layers, 12 heads on 40 planes,
+2,194,261 parameters) reached 120,000 steps = 3,840,000 samples (4.85 epochs) in
+about 30.7 h, and scored 0.9600, top-1 0.5310, overlap 0.2974. Against the
+composed baseline that is −0.0060 (0.15× the spread) and against the best seed
+(0.9506) it is +0.0094 worse. Capacity still has not beaten the composed line at
+any budget tried: it buys the best top-1 measured (0.5310) and no KL.
+
+The run also exposed a throughput leak: resident memory grew about 8 MB/min and
+step time went from 0.38 s to 1.66 s by step 57,000, so it had to be restarted
+from its last save three times and stopped at 120,000 steps short of the 180,000
+the goal asked for. That is recorded in the arm's run.txt with the curve.
+
+## Three seeds at 40 planes
+
+`full-792k-composed` 0.9660, `-seed2` 0.9531, `-seed3` 0.9506: a range of 0.0154,
+narrower than the 0.0389 the gate uses. The best line is now seed 3 at 0.9506;
+all three are inside each other's spread, and the composed arm's result over the
+34-plane line (−0.0592, 1.52×) is larger than the seed range.

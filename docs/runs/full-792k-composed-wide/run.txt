@@ -2,16 +2,37 @@ command:    chess-distill train-gpu --data data/corpus-792k \
               --model-config configs/model/composed-wide.toml \
               --train-config docs/runs/full-792k-composed-wide/train.toml \
               --out checkpoints/full-792k-composed-wide --model plain
-            one 180,000-step cycle at lr 3e-4 cosine to 3e-5, warmup 1,000, a save every 20,000.
+            then continued from the last save whenever throughput collapsed:
+              --train-config .../tail.toml  --resume .../step-0040000   -> tail/step-0040000 (80,000)
+              --train-config .../tail2.toml --resume .../tail/step-0040000 -> tail2/step-0020000 (100,000)
+              --train-config .../tail3.toml --resume .../tail2/step-0020000 -> tail3/final (120,000)
 eval:       chess-distill eval --data data/holdout-d10-2k \
-              --checkpoint checkpoints/full-792k-composed-wide/final --device cpu
+              --checkpoint checkpoints/full-792k-composed-wide/tail3/final --device cpu
 device:     burn's Vulkan backend on the integrated GPU, alone.
-samples:    5,760,000 (180,000 steps at batch 32) on 792,000 positions = 7.28 epochs
+budget:     120,000 steps = 3,840,000 samples = 4.85 epochs over 792,000 positions. The goal asked
+            for 180,000 steps (5,760,000 samples, 2x the composed line); the run stopped at 120,000
+            because throughput collapsed as the process's resident memory grew - 0.38 s/step for the
+            first 20,000 steps, 1.66 s/step by step 57,000 with RSS at 6.3 GB and rising about
+            8 MB/min - and each restart from a save restored the rate for a few tens of thousands
+            of steps. Four processes were needed: the main run reached 57,236, then 40,000 + 40,000 +
+            20,000 = 120,000 in the three tails. About 30.7 h of GPU wall-clock in total, of which
+            the last 12,714 s is the third tail.
+clock:      0.38 s/step fresh, rising to 1.66 s/step after ~57,000 steps; tail3 (20,000 steps) ran
+            in 12,714 s = 0.64 s/step.
+samples:    3,840,000 on 792,000 positions = 4.85 epochs
 parameters: 2,194,261 = the wide shape (d_model 192, 5 layers, 12 heads, d_ff 768) on the composed
             40-plane encoding; 2.7x the composed line's 814,597.
-baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969 at 2,880,000 samples;
-            the gate at 792k is 0.0389.
-note:       the untried cell the README has named since the capacity test: the wide shape lost at
-            fixed samples twice (0.0521 and 0.2838)
-            and it was already tested with 34 planes; here it gets both the richer encoding and
-            twice the samples.
+curve:      step 20000 1.1769, 40000 1.0975, 80000 0.9943, 100000 0.9639, 120000 0.9600.
+baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969; the best line is now its
+            seed 3 at 0.9506. The gate at 792k is 0.0389.
+eval.txt:   $(cat $d/eval.txt)
+verdict:    against the composed baseline (0.9660): kl -0.0060 = 0.15x the spread, top-1 +0.0155,
+            overlap +0.0005. Against the best seed (0.9506) it is +0.0094 worse, also inside the
+            spread. KL lands inside the spread, so the gate records it inside the spread: the wide
+            model with 1.33x the samples buys top-1 (0.5310, the best measured) and loses KL against
+            the best seed, which is the shape of a capacity arm that has not converged rather than a
+            result. It remains the case that capacity has never beaten the composed line at any
+            budget it was tried.
+metrics:    the per-step records are 20,000-180,000 rows and past the repository's 1 MiB snapshot
+            guard, so they stay under checkpoints/full-792k-composed-wide/ (ignored); the scored
+            line and the curve are above.
