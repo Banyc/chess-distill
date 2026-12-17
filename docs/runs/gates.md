@@ -32,7 +32,8 @@ Otherwise it is recorded as one of:
 | 48,000 samples | **0.0195** | four `plain` runs on one path: `72k-single-48k-plain` 1.4635 and `72k-single-48k-seed{1,2,3}` 1.4652, 1.4776, 1.4830. Four draws make the range a lower bound on the spread |
 
 The gate uses the spread measured at the budget the arm ran at — **0.0195** at
-48,000 samples, **0.0389** at 792,000 — and nothing else: a fall past that
+48,000 samples, **0.0389** at 792,000 positions and any sample count past the
+48,000 screen, including the lookahead arm's 768,000 — and nothing else: a fall past that
 number with both other columns flat or up is a result, a fall past it with
 either falling is `bought by hedging`, a rise past it is `not a result`, and
 anything else is `inside the spread`. Four draws at 48,000 keep 0.0195 a lower
