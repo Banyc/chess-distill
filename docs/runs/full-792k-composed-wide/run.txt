@@ -17,17 +17,17 @@ command:    chess-distill train-gpu --data data/corpus-792k \
 eval:       chess-distill eval --data data/holdout-d10-2k \
               --checkpoint checkpoints/full-792k-composed-wide/chunk4/final --device cpu
             the scored checkpoint is chunk4/final, the end of the chain, at 190,000 chain steps.
-device:     burn's Vulkan backend on the integrated GPU. NOT alone. The windows below are derived
-            from each directory's save timestamps and they overlap: the tail link spans 12-17 03:20
-            to 12-18 02:51 and therefore covers tail2, tail3, tail4, chunk1, chunk2 and chunk3,
-            while chunk4 (12-18 02:27 to 04:40) still overlapped tail and tail4. So every clock in
-            this chain is contended, and no step-rate or wall-clock claim is made from any of them.
-clock:      windows from the save timestamps, all contended: root 12-16 13:28 -> 12-16 19:02
-            (training continued to 02:15 by its metrics), tail 12-17 03:20 -> 12-18 02:51, tail2
-            -> 12-17 19:54, tail3 -> 12-17 17:50, tail4 12-17 19:21 -> 12-18 04:29, chunk1 ->
-            21:59, chunk2 -> 00:13, chunk3 -> 02:27, chunk4 -> 04:40. The span from the first save
-            of the root to the last of chunk4 is 12-16 13:28 to 12-18 04:40, 39 h 12 m; the four
-            chunks alone are 12-17 19:36 to 12-18 04:40, 9 h 04 m.
+device:     burn's Vulkan backend on the integrated GPU. The root link ran alone: its last metric
+            write is 12-17 02:15:25 and the tail's first save is 03:20. From 12-17 10:01, when tail2
+            started, at least two of these processes were alive at once - tail overlapped tail2,
+            tail3, tail4 and the four chunks, and tail4 overlapped the chunks - so every link from
+            tail2 onward ran contended and its clock is not an alone measurement.
+clock:      windows from the save timestamps: root 12-16 13:28 -> 12-16 19:02 (last metric write
+            12-17 02:15:25), tail 12-17 03:20 -> 12-18 02:51, tail2 12-17 10:01 -> 19:54, tail3
+            12-17 14:18 -> 17:50, tail4 12-17 18:04 -> 12-18 04:29, chunk1 -> 21:59, chunk2 ->
+            00:13, chunk3 -> 02:27, chunk4 -> 04:40. Contention runs 12-17 10:01 to 12-18 04:40, 18 h
+            39 m. The span from the root's first save to chunk4's last is 12-16 13:28 to 12-18
+            04:40, 39 h 12 m; the four chunks alone are 12-17 19:36 to 12-18 04:40, 9 h 04 m.
 samples:    6,080,000 for the scored chain (190,000 steps at batch 32) on 792,000 positions = 7.68
             epochs. The processes executed 57,241 + 72,636 + 40,000 + 20,000 + 40,666 + 60,000 =
             290,543 steps, because tail2 and tail4 each ran past the save the next link resumed

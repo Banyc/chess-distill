@@ -7,9 +7,11 @@ eval:       chess-distill eval --data data/holdout-d10-2k \
               --checkpoint checkpoints/full-792k-composed-la64/final --device cpu
 device:     burn's Vulkan backend on the integrated GPU, alone.
 budget:     24,000 steps = 768,000 samples = 0.97 epochs over 792,000 positions. The full recipe is
-            90,000 steps, and the screen measured 2.70 s/step for this configuration, so the full
-            recipe would be about 67 h; 24,000 steps is the largest budget that fits the goal, which
-            is the blocker rule's instruction rather than a choice about what would be best.
+            90,000 steps. This run measured 1.25 s/step on the 792k corpus (29,926 s for 24,000),
+            so the full recipe would be about 31 h. It was not run because the goal's remaining GPU
+            time went to the two seeds (about 6.4 h each) and to the capacity chain (about 39 h);
+            24,000 steps is what was left for this lever, not a claim that a longer run would not
+            have been better.
             Everything else is identical to `full-792k-composed`: same corpus, same encoding, same
             optimizer, only the search in the loop and the shorter schedule.
 baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969 at 2,880,000 samples;

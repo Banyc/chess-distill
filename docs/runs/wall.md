@@ -108,10 +108,11 @@ and 5× at 792k.
 
 `full-792k-composed-wide` (d_model 192, 5 layers, 12 heads on 40 planes,
 2,194,261 parameters) reached 190,000 steps = 6,080,000 samples (7.68 epochs) and scored 0.9662, top-1
-0.5245, overlap 0.3003. The whole chain phase ran contended - the windows derived
-from its save timestamps overlap each other from 12-17 03:20 to 12-18 04:40 (39 h
-12 m in all, of which the four chunks run 12-17 19:36 to 12-18 04:40, 9 h 04 m) - so no clock here is an
-alone measurement and none is compared. Against the composed
+0.5245, overlap 0.3003. The root link ran alone (its last metric write is 12-17
+02:15:25, before the tail's first save at 03:20); from 12-17 10:01, when tail2
+started, links overlapped until 12-18 04:40 - 18 h 39 m of contention - so no link
+from tail2 onward has an alone clock and none is compared. The span from the root's
+first save to chunk4's last is 39 h 12 m, of which the four chunks are 9 h 04 m. Against the composed
 baseline that is +0.0002 - flat - with top-1 +0.0090 and overlap +0.0034; against
 the best seed (0.9506) it is +0.0156 worse. Its own curve is the clearest reading:
 0.9600 at 120,000 steps and 0.9662 at 190,000, so the last 70,000 steps (2.24M
