@@ -60,8 +60,8 @@ student is. It is better on the depth-10 holdout (0.9616) than on the depth-8
 one (0.9885) while its corpus is mostly depth 8, so the labels are the next axis
 rather than the architecture: a corpus of the same positions labelled deeper,
 and the same positions with more of them. `full-1192k-composed` — the composed
-encoding on the 1.19M-position corpus at the same 2.88M samples — is the first
-of those and is running.
+encoding on the 1.19M-position corpus at the same 2.88M samples — was the first
+of those; it was stopped at cycle 3 (see below).
 
 ## Labels: depth 8 against depth 10, same positions
 

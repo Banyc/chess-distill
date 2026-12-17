@@ -649,9 +649,10 @@ The corpus is the largest single buy and the encoding is the cheapest: forty
 planes in all - the eight one-ply facts and then the four groups composed - in the
 input, nothing searched, and each step of it a gate result at the top of the
 curve (0.1420 for the facts, 0.0592 for the groups). Everything else measured here costs more
-than it returns, or returns nothing. The wider model loses at every budget it was
-tried — 768,000 samples 0.0521
-above its 128-wide twin, 2,496,000 samples 0.2838 above — and the batch-128
+than it returns, or returns nothing. The wider model loses at every budget it was tried: 768,000 samples 0.0521 above
+its 128-wide twin, 2,496,000 samples 0.2838 above, and at 6,080,000 samples on the
+composed encoding it is +0.0002 - flat on KL - with top-1 up 0.0090, which is the
+closest it has come and still not a KL win. The batch-128
 recipe with no weight decay lands 0.1992 worse than the cycle structure it was
 meant to improve on. Restarts at 48,000 samples are inside the spread at six
 (+0.0076) and a loss at three (+0.0302, 1.6×). Mirrored batches cost 0.0636 with

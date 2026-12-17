@@ -5,7 +5,12 @@ command:    chess-distill train-gpu --data data/corpus-792k \
             one 24,000-step cycle at lr 3e-4 cosine to 3e-5, warmup 500, a save every 4,000.
 eval:       chess-distill eval --data data/holdout-d10-2k \
               --checkpoint checkpoints/full-792k-composed-la64/final --device cpu
-device:     burn's Vulkan backend on the integrated GPU, alone.
+device:     burn's Vulkan backend on the integrated GPU. NOT alone for this run: the capacity
+            chain of `full-792k-composed-wide` was still training through most of it (that chain
+            overlapped from 12-17 10:01 to 12-18 04:40), so its 1.25 s/step is contended. The
+            configuration's alone cost was measured separately: 507 s for 500 steps = 1.01 s/step
+            (docs/runs/clock-alone/la64.toml, no other trainer running), so the 90,000-step recipe
+            is about 25 h alone.
 budget:     24,000 steps = 768,000 samples = 0.97 epochs over 792,000 positions. The full recipe is
             90,000 steps. This run measured 1.25 s/step on the 792k corpus (29,926 s for 24,000),
             so the full recipe would be about 31 h. It was not run because the goal's remaining GPU
