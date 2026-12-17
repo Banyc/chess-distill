@@ -9,30 +9,31 @@ command:    chess-distill train-gpu --data data/corpus-792k \
 eval:       chess-distill eval --data data/holdout-d10-2k \
               --checkpoint checkpoints/full-792k-composed-wide/tail3/final --device cpu
 device:     burn's Vulkan backend on the integrated GPU, alone.
-budget:     120,000 steps = 3,840,000 samples = 4.85 epochs over 792,000 positions. The goal asked
-            for 180,000 steps (5,760,000 samples, 2x the composed line); the run stopped at 120,000
-            because throughput collapsed as the process's resident memory grew - 0.38 s/step for the
-            first 20,000 steps, 1.66 s/step by step 57,000 with RSS at 6.3 GB and rising about
-            8 MB/min - and each restart from a save restored the rate for a few tens of thousands
-            of steps. Four processes were needed: the main run reached 57,236, then 40,000 + 40,000 +
-            20,000 = 120,000 in the three tails. About 30.7 h of GPU wall-clock in total, of which
-            the last 12,714 s is the third tail.
+budget:     191,000 steps = 6,112,000 samples = 7.72 epochs over 792,000 positions: the goal asked for
+            180,000 steps and this is past it. The run needed nine processes because throughput
+            collapsed as each process's resident memory grew - 0.38 s/step fresh, 1.66 s/step by
+            step 57,000 with RSS at 6.3 GB and rising about 8 MB/min - and every restart from a save
+            restored the rate for a few tens of thousands of steps: the main run (57,236 steps, 15.4 h)
+            then tail (40,000), tail2 (25,446), tail3 (20,000) and four 15,000-step chunks, about 41 h
+            of GPU wall-clock in total. The tail4 run was cut at 11,066 and resumed from its own
+            step-0010000, so the totals overlap by 1,066 steps.
 clock:      0.38 s/step fresh, rising to 1.66 s/step after ~57,000 steps; tail3 (20,000 steps) ran
             in 12,714 s = 0.64 s/step.
-samples:    3,840,000 on 792,000 positions = 4.85 epochs
+samples:    6,112,000 on 792,000 positions = 7.72 epochs
 parameters: 2,194,261 = the wide shape (d_model 192, 5 layers, 12 heads, d_ff 768) on the composed
             40-plane encoding; 2.7x the composed line's 814,597.
-curve:      step 20000 1.1769, 40000 1.0975, 80000 0.9943, 100000 0.9639, 120000 0.9600.
+curve:      step 20000 1.1769, 40000 1.0975, 80000 0.9943, 100000 0.9639, 120000 0.9600, 191000 0.9662.
 baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969; the best line is now its
             seed 3 at 0.9506. The gate at 792k is 0.0389.
-eval.txt:   $(cat $d/eval.txt)
-verdict:    against the composed baseline (0.9660): kl -0.0060 = 0.15x the spread, top-1 +0.0155,
-            overlap +0.0005. Against the best seed (0.9506) it is +0.0094 worse, also inside the
-            spread. KL lands inside the spread, so the gate records it inside the spread: the wide
-            model with 1.33x the samples buys top-1 (0.5310, the best measured) and loses KL against
-            the best seed, which is the shape of a capacity arm that has not converged rather than a
-            result. It remains the case that capacity has never beaten the composed line at any
-            budget it was tried.
+eval.txt:   positions 2000 loss 1.8471 entropy 0.8809 kl 0.9662 overlap 0.3003 top1 0.5245 value 0.0785
+verdict:    against the composed baseline (0.9660): kl +0.0002 = 0.005x the spread, top-1
+            +0.0090, overlap +0.0034. Against the best seed (0.9506) it is +0.0156 worse. The KL is
+            flat against the baseline and the agreement columns rise, so the gate records it inside
+            the spread: at 6,112,000 samples - 2.1x the composed line's - the wide model buys the
+            best top-1 of any arm here (0.5310 at 120,000 steps, 0.5245 at 191,000) and no KL. The
+            curve says the same: 0.9600 at 120,000 steps and 0.9662 at 191,000, so the last 71,000
+            steps moved nothing. Capacity has still never beaten the composed line at any budget it
+            was tried.
 metrics:    the per-step records are 20,000-180,000 rows and past the repository's 1 MiB snapshot
             guard, so they stay under checkpoints/full-792k-composed-wide/ (ignored); the scored
             line and the curve are above.

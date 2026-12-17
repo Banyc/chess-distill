@@ -14,6 +14,6 @@ parameters: 814,597 (the composed 40-plane encoding)
 note:       seed 2 of the composed line, the same recipe, path and budget as full-792k-composed
             (seed 1: kl 0.9660). The three runs are the 40-plane seed measurement.
 eval.txt:   positions 2000 loss 1.8341 entropy 0.8809 kl 0.9531 overlap 0.2992 top1 0.5165 value 0.0792
-verdict:    kl 0.9531, top-1 0.2992, overlap 0.5165. Against seed 1 the KL difference is inside the spread;
+verdict:    kl 0.9531, top-1 0.5165, overlap 0.2992. Against seed 1 the KL difference is inside the spread;
             the three-run range at 40 planes is 0.9506 to 0.9660 = 0.0154, narrower than the 0.0389
             spread the gate uses.

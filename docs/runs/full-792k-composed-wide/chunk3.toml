@@ -1,0 +1,8 @@
+batch_size = 32
+steps = 15000
+lr = 0.00003
+warmup_steps = 100
+weight_decay = 0.01
+log_every = 1000
+save_every = 5000
+device = "vulkan"

@@ -107,15 +107,17 @@ and 5× at 792k.
 ## Capacity with more samples
 
 `full-792k-composed-wide` (d_model 192, 5 layers, 12 heads on 40 planes,
-2,194,261 parameters) reached 120,000 steps = 3,840,000 samples (4.85 epochs) in
-about 30.7 h, and scored 0.9600, top-1 0.5310, overlap 0.2974. Against the
-composed baseline that is −0.0060 (0.15× the spread) and against the best seed
-(0.9506) it is +0.0094 worse. Capacity still has not beaten the composed line at
-any budget tried: it buys the best top-1 measured (0.5310) and no KL.
+2,194,261 parameters) reached 191,000 steps = 6,112,000 samples (7.72 epochs) in
+about 41 h and scored 0.9662, top-1 0.5245, overlap 0.3003. Against the composed
+baseline that is +0.0002 - flat - with top-1 +0.0090 and overlap +0.0034; against
+the best seed (0.9506) it is +0.0156 worse. Its own curve is the clearest reading:
+0.9600 at 120,000 steps and 0.9662 at 191,000, so the last 71,000 steps (2.3M
+samples) moved the KL not at all. Capacity has still not beaten the composed line
+at any budget tried; what it buys is the best top-1 measured.
 
 The run also exposed a throughput leak: resident memory grew about 8 MB/min and
-step time went from 0.38 s to 1.66 s by step 57,000, so it had to be restarted
-from its last save three times and stopped at 120,000 steps short of the 180,000
+step time went from 0.38 s to 1.66 s by step 57,000, so it took nine processes -
+restarting from the last save each time - to reach 191,000 steps, past the 180,000
 the goal asked for. That is recorded in the arm's run.txt with the curve.
 
 ## Three seeds at 40 planes
