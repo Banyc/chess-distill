@@ -108,14 +108,17 @@ and 5× at 792k.
 
 `full-792k-composed-wide` (d_model 192, 5 layers, 12 heads on 40 planes,
 2,194,261 parameters) reached 190,000 steps = 6,080,000 samples (7.68 epochs) and scored 0.9662, top-1
-0.5245, overlap 0.3003; the last 8h44m of its ~42 h ran contended, with two
-earlier trainers of the same arm still alive on the device. Against the composed
+0.5245, overlap 0.3003. The whole chain phase ran contended - the windows derived
+from its save timestamps overlap each other from 12-17 03:20 to 12-18 04:40 (39 h
+12 m in all, of which the four chunks run 12-17 19:36 to 12-18 04:40, 9 h 04 m) - so no clock here is an
+alone measurement and none is compared. Against the composed
 baseline that is +0.0002 - flat - with top-1 +0.0090 and overlap +0.0034; against
 the best seed (0.9506) it is +0.0156 worse. Its own curve is the clearest reading:
 0.9600 at 120,000 steps and 0.9662 at 190,000, so the last 70,000 steps (2.24M
 samples) moved the KL not at all. Capacity has still not beaten the composed line
-at any budget tried; what it buys is the best top-1 among the capacity arms (0.5245
-at 190,000), behind the lookahead arm's 0.5325.
+at any budget tried; its best top-1 is 0.5310 at the 120,000-step save, 0.5245 by
+190,000, so the last 70,000 steps cost top-1 as well as buying no KL; the lookahead
+arm holds the best top-1 of all at 0.5325.
 
 The run also exposed a throughput leak: resident memory grew about 8 MB/min and
 step time went from 0.38 s to 1.66 s by step 57,000, so it took nine processes -

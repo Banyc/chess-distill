@@ -1,36 +1,37 @@
 command:    chess-distill train-gpu --data data/corpus-792k \
-              --model-config configs/model/composed-wide.toml \
-              --train-config docs/runs/full-792k-composed-wide/train.toml \
-              --out checkpoints/full-792k-composed-wide --model plain
-            then resumed from its own saves, because step time collapsed as the process's memory
-            grew. The chain, with the global step count each link carries:
-              main run, stopped at 57,236        -> used step-0040000   (40,000 global)
-              tail.toml   40,000 steps from it   -> tail/step-0040000  (80,000 global)
-              tail2.toml  40,000 steps (completed) -> tail2/step-0020000 (100,000 global;
-                                              tail2 also wrote its own final at 120,000)
-              tail3.toml  20,000 steps           -> tail3/final        (120,000 global)
-              tail4.toml  60,000, stopped 11,066 -> tail4/step-0010000 (130,000 global)
-              chunk1..4.toml, 15,000 each        -> chunk1..4/final    (145,000 .. 190,000 global)
+              --model-config configs/model/composed-wide.toml --model plain
+            run once, then resumed from its own saves as step time collapsed. Each link below is a
+            directory of checkpoints; the resume point named is the save the next link started from.
+              checkpoints/full-792k-composed-wide/           train.toml       57241 steps, stopped by hand
+                                   -> used step-0040000 (40,000 in the chain)
+              checkpoints/full-792k-composed-wide/tail/      tail.toml         72636 steps
+                                   -> used step-0040000 (80,000 in the chain)
+              checkpoints/full-792k-composed-wide/tail2/     tail2.toml        40000 steps, completed
+                                   -> used step-0020000 (100,000 in the chain)
+              checkpoints/full-792k-composed-wide/tail3/     tail3.toml        20000 steps
+                                   -> used final        (120,000 in the chain)
+              checkpoints/full-792k-composed-wide/tail4/     tail4.toml        40666 steps, stopped by hand
+                                   -> used step-0010000 (130,000 in the chain)
+              checkpoints/full-792k-composed-wide/chunk1..4/ chunk*.toml       4 x 15000 steps
+                                   -> chunk4/final      (190,000 in the chain)
 eval:       chess-distill eval --data data/holdout-d10-2k \
               --checkpoint checkpoints/full-792k-composed-wide/chunk4/final --device cpu
-            the scored checkpoint is chunk4/final, the end of the chain, at 190,000 steps.
-device:     burn's Vulkan backend on the integrated GPU. NOT alone: the four chunk objects ran
-            while three earlier trainers of this same arm were still alive on the device — tail
-            (PID 978844, from 02:15 on 12-17), tail2 (10:01 to 19:54 on 12-17, so it overlapped
-            chunk1's window) and tail4 (PID 1344271, from 18:04 on 12-17). They were still running
-            when chunk4 finished at 04:40 on 12-18 and were killed afterwards. So the per-chunk
-            clocks below are contended and are NOT an alone measurement; no speed claim is made
-            from them.
-clock:      0.38 s/step for a fresh process, rising to 1.66 s/step by its 57,000th step with RSS at
-            6.3 GB and growing about 8 MB/min. Per chunk, contended: chunk1 19:36 -> 21:59 (2h23m),
-            chunk2 -> 00:13 (2h14m), chunk3 -> 02:27 (2h14m), chunk4 -> 04:40 (2h13m). The whole
-            nine-process chain ran from 12-17 10:44 to 12-18 04:40, about 42 h, of which the last
-            8h44m is the four chunks.
-samples:    6,080,000 (190,000 steps at batch 32) on 792,000 positions = 7.68 epochs. The chain
-            above is the scored one; the processes executed more than that, because tail2 completed
-            its own 40,000 steps to 120,000 and tail3 then started again from tail2's 100,000
-            save: main 57,236 + tail 40,000 + tail2 40,000 + tail3 20,000 + tail4 11,066 + chunks
-            60,000 = 228,302 steps executed for a 190,000-step chain.
+            the scored checkpoint is chunk4/final, the end of the chain, at 190,000 chain steps.
+device:     burn's Vulkan backend on the integrated GPU. NOT alone. The windows below are derived
+            from each directory's save timestamps and they overlap: the tail link spans 12-17 03:20
+            to 12-18 02:51 and therefore covers tail2, tail3, tail4, chunk1, chunk2 and chunk3,
+            while chunk4 (12-18 02:27 to 04:40) still overlapped tail and tail4. So every clock in
+            this chain is contended, and no step-rate or wall-clock claim is made from any of them.
+clock:      windows from the save timestamps, all contended: root 12-16 13:28 -> 12-16 19:02
+            (training continued to 02:15 by its metrics), tail 12-17 03:20 -> 12-18 02:51, tail2
+            -> 12-17 19:54, tail3 -> 12-17 17:50, tail4 12-17 19:21 -> 12-18 04:29, chunk1 ->
+            21:59, chunk2 -> 00:13, chunk3 -> 02:27, chunk4 -> 04:40. The span from the first save
+            of the root to the last of chunk4 is 12-16 13:28 to 12-18 04:40, 39 h 12 m; the four
+            chunks alone are 12-17 19:36 to 12-18 04:40, 9 h 04 m.
+samples:    6,080,000 for the scored chain (190,000 steps at batch 32) on 792,000 positions = 7.68
+            epochs. The processes executed 57,241 + 72,636 + 40,000 + 20,000 + 40,666 + 60,000 =
+            290,543 steps, because tail2 and tail4 each ran past the save the next link resumed
+            from.
 parameters: 2,194,261 = the wide shape (d_model 192, 5 layers, 12 heads, d_ff 768) on the composed
             40-plane encoding; 2.7x the composed line's 814,597.
 curve:      step 20000 1.1769, 40000 1.0975, 80000 0.9943, 100000 0.9639, 120000 0.9600, 190000 0.9662.
@@ -40,11 +41,9 @@ eval.txt:   positions 2000 loss 1.8471 entropy 0.8809 kl 0.9662 overlap 0.3003 t
 verdict:    against the composed baseline (0.9660): kl +0.0002 = 0.005x the spread, top-1 +0.0090,
             overlap +0.0034. Against the best seed (0.9506) it is +0.0156 worse. The KL is flat
             against the baseline and the agreement columns rise, so the gate records it inside the
-            spread. At 6,080,000 samples - 2.1x the composed line's - the wide model buys the best
-            top-1 among the capacity arms (0.5310 at 120,000 steps, 0.5245 at 190,000; the lookahead
-            arm holds the best of all at 0.5325) and no KL: its own curve
-            says the last 70,000 steps moved nothing. Capacity has still never beaten the composed
+            spread. The best top-1 anywhere in this arm is 0.5310, at the 120,000-step save
+            (tail3/final: kl 0.9600, overlap 0.2974); by 190,000 steps it is 0.5245, so the last
+            70,000 steps bought no KL and cost top-1. Capacity has still never beaten the composed
             line at any budget tried.
-metrics:    metrics.csv here is the scored chunk (chunk4, 15,000 rows); the other links of the chain are
-            under checkpoints/full-792k-composed-wide/ (ignored): the main run, tail/, tail2/,
-            tail3/, tail4/ and chunk1..3/.
+metrics:    metrics.csv here is the scored chunk (chunk4, 15,000 rows); the other links are under
+            checkpoints/full-792k-composed-wide/ (ignored): the root, tail/, tail2/, tail3/, tail4/, chunk1..3/.
