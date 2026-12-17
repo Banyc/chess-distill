@@ -2,38 +2,42 @@ command:    chess-distill train-gpu --data data/corpus-792k \
               --model-config configs/model/composed-wide.toml \
               --train-config docs/runs/full-792k-composed-wide/train.toml \
               --out checkpoints/full-792k-composed-wide --model plain
-            then continued from the last save whenever throughput collapsed:
-              --train-config .../tail.toml  --resume .../step-0040000   -> tail/step-0040000 (80,000)
-              --train-config .../tail2.toml --resume .../tail/step-0040000 -> tail2/step-0020000 (100,000)
-              --train-config .../tail3.toml --resume .../tail2/step-0020000 -> tail3/final (120,000)
+            then resumed from its own saves, because step time collapsed as the process's memory
+            grew. The chain, with the global step count each link carries:
+              main run, stopped at 57,236        -> used step-0040000   (40,000 global)
+              tail.toml   40,000 steps from it   -> tail/step-0040000  (80,000 global)
+              tail2.toml  40,000, stopped 25,446 -> tail2/step-0020000 (100,000 global)
+              tail3.toml  20,000 steps           -> tail3/final        (120,000 global)
+              tail4.toml  60,000, stopped 11,066 -> tail4/step-0010000 (130,000 global)
+              chunk1..4.toml, 15,000 each        -> chunk1..4/final    (145,000 .. 190,000 global)
 eval:       chess-distill eval --data data/holdout-d10-2k \
-              --checkpoint checkpoints/full-792k-composed-wide/tail3/final --device cpu
-device:     burn's Vulkan backend on the integrated GPU, alone.
-budget:     191,000 steps = 6,112,000 samples = 7.72 epochs over 792,000 positions: the goal asked for
-            180,000 steps and this is past it. The run needed nine processes because throughput
-            collapsed as each process's resident memory grew - 0.38 s/step fresh, 1.66 s/step by
-            step 57,000 with RSS at 6.3 GB and rising about 8 MB/min - and every restart from a save
-            restored the rate for a few tens of thousands of steps: the main run (57,236 steps, 15.4 h)
-            then tail (40,000), tail2 (25,446), tail3 (20,000) and four 15,000-step chunks, about 41 h
-            of GPU wall-clock in total. The tail4 run was cut at 11,066 and resumed from its own
-            step-0010000, so the totals overlap by 1,066 steps.
-clock:      0.38 s/step fresh, rising to 1.66 s/step after ~57,000 steps; tail3 (20,000 steps) ran
-            in 12,714 s = 0.64 s/step.
-samples:    6,112,000 on 792,000 positions = 7.72 epochs
+              --checkpoint checkpoints/full-792k-composed-wide/chunk4/final --device cpu
+            the scored checkpoint is chunk4/final, the end of the chain, at 190,000 steps.
+device:     burn's Vulkan backend on the integrated GPU. NOT alone: the four chunk objects ran
+            while two earlier trainers of this same arm survived their wrappers' kills and kept
+            training on the device (tail, PID 978844 from 02:15 on 12-17, and tail4, PID 1344271
+            from 18:04 on 12-17). They were still running when chunk4 finished at 04:40 on 12-18 and
+            were killed afterwards. So the per-chunk clocks below are contended and are NOT an
+            alone measurement; no speed claim is made from them.
+clock:      0.38 s/step for a fresh process, rising to 1.66 s/step by its 57,000th step with RSS at
+            6.3 GB and growing about 8 MB/min. Per chunk, contended: chunk1 19:36 -> 21:59 (2h23m),
+            chunk2 -> 00:13 (2h14m), chunk3 -> 02:27 (2h14m), chunk4 -> 04:40 (2h13m). The whole
+            nine-process chain ran from 12-17 10:44 to 12-18 04:40, about 42 h, of which the last
+            8h44m is the four chunks.
+samples:    6,080,000 (190,000 steps at batch 32) on 792,000 positions = 7.68 epochs
 parameters: 2,194,261 = the wide shape (d_model 192, 5 layers, 12 heads, d_ff 768) on the composed
             40-plane encoding; 2.7x the composed line's 814,597.
-curve:      step 20000 1.1769, 40000 1.0975, 80000 0.9943, 100000 0.9639, 120000 0.9600, 191000 0.9662.
+curve:      step 20000 1.1769, 40000 1.0975, 80000 0.9943, 100000 0.9639, 120000 0.9600, 190000 0.9662.
 baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969; the best line is now its
             seed 3 at 0.9506. The gate at 792k is 0.0389.
 eval.txt:   positions 2000 loss 1.8471 entropy 0.8809 kl 0.9662 overlap 0.3003 top1 0.5245 value 0.0785
-verdict:    against the composed baseline (0.9660): kl +0.0002 = 0.005x the spread, top-1
-            +0.0090, overlap +0.0034. Against the best seed (0.9506) it is +0.0156 worse. The KL is
-            flat against the baseline and the agreement columns rise, so the gate records it inside
-            the spread: at 6,112,000 samples - 2.1x the composed line's - the wide model buys the
-            best top-1 of any arm here (0.5310 at 120,000 steps, 0.5245 at 191,000) and no KL. The
-            curve says the same: 0.9600 at 120,000 steps and 0.9662 at 191,000, so the last 71,000
-            steps moved nothing. Capacity has still never beaten the composed line at any budget it
-            was tried.
-metrics:    the per-step records are 20,000-180,000 rows and past the repository's 1 MiB snapshot
-            guard, so they stay under checkpoints/full-792k-composed-wide/ (ignored); the scored
-            line and the curve are above.
+verdict:    against the composed baseline (0.9660): kl +0.0002 = 0.005x the spread, top-1 +0.0090,
+            overlap +0.0034. Against the best seed (0.9506) it is +0.0156 worse. The KL is flat
+            against the baseline and the agreement columns rise, so the gate records it inside the
+            spread. At 6,080,000 samples - 2.1x the composed line's - the wide model buys the best
+            top-1 measured here (0.5310 at 120,000 steps, 0.5245 at 190,000) and no KL: its own curve
+            says the last 70,000 steps moved nothing. Capacity has still never beaten the composed
+            line at any budget tried.
+metrics:    the per-step records are 15,000-57,236 rows each and past the repository's 1 MiB snapshot
+            guard, so they stay under checkpoints/full-792k-composed-wide/ (ignored): metrics.csv in
+            the arm root, then tail/, tail2/, tail3/, tail4/, chunk1..4/.
