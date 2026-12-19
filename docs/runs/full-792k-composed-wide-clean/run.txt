@@ -1,0 +1,20 @@
+command:    chess-distill train-gpu --data data/corpus-792k \
+              --model-config configs/model/composed-wide.toml \
+              --train-config docs/runs/full-792k-composed-wide-clean/chunk.toml \
+              --out checkpoints/full-792k-composed-wide-clean/c<i> --model plain \
+              [--resume checkpoints/full-792k-composed-wide-clean/c<i-1>/final]
+            eighteen sequential 10,000-step processes, chained through their saves, to 180,000 steps.
+            A chunk refuses to start while any trainer is alive, so no two ever overlap; the chunking
+            exists because the process's memory grows and its step time with it.
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/full-792k-composed-wide-clean/c18/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, ALONE: each chunk waited for the device to
+            be free before starting, so no other training process overlapped any of them.
+samples:    5,760,000 (180,000 steps at batch 32) on 792,000 positions = 7.27 epochs
+parameters: 2,194,261 = the wide shape (d_model 192, 5 layers, 12 heads, d_ff 768) on the composed
+            40-plane encoding; 2.7x the composed line's 814,597.
+baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969; the best line is its
+            seed 3 at 0.9506. The gate at 792k is 0.0389.
+note:       the clean measurement of the same configuration as `full-792k-composed-wide`, whose
+            chain overlapped other trainers and whose clock is therefore contended. This run exists
+            to satisfy the goal's one-GPU-job constraint and to give the arm an alone clock.

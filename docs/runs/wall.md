@@ -131,3 +131,16 @@ restarting from the last save each time - to reach 190,000 steps, past the 180,0
 narrower than the 0.0389 the gate uses. The best line is now seed 3 at 0.9506;
 all three are inside each other's spread, and the composed arm's result over the
 34-plane line (−0.0592, 1.52×) is larger than the seed range.
+
+## The wide arm run alone
+
+`full-792k-composed-wide-ladder`: the same wide configuration and the same ladder
+schedule, run with one process at a time (each cycle started only after the
+previous exited), scored 0.9644, top-1 0.5275, overlap 0.2946 at 2,880,000
+samples, in 38,528 s = 0.43 s/step. Against the composed baseline that is −0.0016
+= 0.04× the spread — inside it — and it repeats the contended chain's finding
+(0.9662 at 190,000 steps): capacity buys top-1 and no KL. `docs/runs/clock-alone/`
+and `full-792k-composed-wide-clean/` hold the two alone measurements: the
+uncontended cost of the configuration (0.34 s/step for the wide shape, 1.01 s/step
+with the lookahead) and an 18-chunk alone chain to 180,000 steps (1.1070, whose
+schedule is a sawtooth and therefore not comparable).

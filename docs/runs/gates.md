@@ -98,6 +98,7 @@ so the table holds the numbers every verdict is computed from.
 | `full-792k-composed-seed2` | 0.9531 | 0.5165 | 0.2992 | `full-792k-composed` | −0.0129 | 0.33× | +0.0010 | +0.0023 | **gate: inside the spread** — the 40-plane seed draw |
 | `full-792k-composed-seed3` | 0.9506 | 0.5240 | 0.2988 | `full-792k-composed` | −0.0154 | 0.40× | +0.0085 | +0.0019 | **gate: inside the spread** — the 40-plane seed draw |
 | `full-792k-composed-wide` | 0.9662 | 0.5245 | 0.3003 | `full-792k-composed` | +0.0002 | 0.005× | +0.0090 | +0.0034 | **gate: inside the spread** - at 6.08M samples capacity buys top-1, not KL
+| `full-792k-composed-wide-ladder` | 0.9644 | 0.5275 | 0.2946 | `full-792k-composed` | −0.0016 | 0.04× | +0.0120 | −0.0023 | **gate: inside the spread** — the wide arm run alone, same schedule, same answer |
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL
 rose by 1.8 spreads. One column cannot carry a verdict here; three are required,
