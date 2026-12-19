@@ -98,7 +98,7 @@ so the table holds the numbers every verdict is computed from.
 | `full-792k-composed-seed2` | 0.9531 | 0.5165 | 0.2992 | `full-792k-composed` | −0.0129 | 0.33× | +0.0010 | +0.0023 | **gate: inside the spread** — the 40-plane seed draw |
 | `full-792k-composed-seed3` | 0.9506 | 0.5240 | 0.2988 | `full-792k-composed` | −0.0154 | 0.40× | +0.0085 | +0.0019 | **gate: inside the spread** — the 40-plane seed draw |
 | `full-792k-composed-wide` | 0.9662 | 0.5245 | 0.3003 | `full-792k-composed` | +0.0002 | 0.005× | +0.0090 | +0.0034 | **gate: inside the spread** - at 6.08M samples capacity buys top-1, not KL
-| `full-792k-composed-wide-ladder` | 0.9644 | 0.5275 | 0.2946 | `full-792k-composed` | −0.0016 | 0.04× | +0.0120 | −0.0023 | **gate: inside the spread** — the wide arm run alone, same schedule, same answer |
+| `full-792k-composed-wide-ladder` | 0.9441 | 0.5230 | 0.3061 | `full-792k-composed` | −0.0219 | 0.56× | +0.0075 | +0.0092 | **gate: inside the spread** — the wide arm run alone at 5.76M samples, the lowest KL measured |
 | `full-792k-composed-wide-clean` | 1.1070 | 0.4735 | 0.2944 | `full-792k-composed` | +0.1410 | 3.6× | −0.0420 | −0.0025 | **gate: not a result** — the alone chain with a sawtooth schedule; the schedule, not the constraint, is what costs |
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL

@@ -128,7 +128,8 @@ restarting from the last save each time - to reach 190,000 steps, past the 180,0
 ## Three seeds at 40 planes
 
 `full-792k-composed` 0.9660, `-seed2` 0.9531, `-seed3` 0.9506: a range of 0.0154,
-narrower than the 0.0389 the gate uses. The best line is now seed 3 at 0.9506;
+narrower than the 0.0389 the gate uses; the wide arm run alone at 5.76M samples then
+came in at 0.9441 (see below), and it is the best line;
 all three are inside each other's spread, and the composed arm's result over the
 34-plane line (−0.0592, 1.52×) is larger than the seed range.
 
@@ -144,3 +145,15 @@ and `full-792k-composed-wide-clean/` hold the two alone measurements: the
 uncontended cost of the configuration (0.34 s/step for the wide shape, 1.01 s/step
 with the lookahead) and an 18-chunk alone chain to 180,000 steps (1.1070, whose
 schedule is a sawtooth and therefore not comparable).
+
+## The wide arm run alone, at the full 180,000 steps
+
+`full-792k-composed-wide-ladder` is the same wide configuration and the same
+ladder schedule run twice, one process at a time (74,210 s for 180,000 steps =
+0.41 s/step, every cycle's wall in its run.txt): 0.9441, top-1 0.5230, overlap
+0.3061 at 5,760,000 samples. It is −0.0219 = 0.56× the spread below the composed
+baseline (inside the spread), −0.0065 below the best seed, and it is the lowest
+holdout KL measured here. So capacity at 2× the samples does buy a little KL when
+it is given the same schedule and no contention — the contended chain at 190,000
+steps showed +0.0002, and the clean repeat at 180,000 shows −0.0219 — and the
+whole is still inside one spread.

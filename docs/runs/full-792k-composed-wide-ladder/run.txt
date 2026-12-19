@@ -1,26 +1,32 @@
-command:    the same ladder, run with one process at a time
+command:    the wide shape on the composed encoding, the same ladder run twice, one process at a time
             chess-distill train-gpu --data data/corpus-792k \
               --model-config configs/model/composed-wide.toml \
               --train-config docs/runs/792k-ladder-2496k/cycle<i>.toml \
               --out checkpoints/full-792k-composed-wide-ladder/c<i> --model plain \
               [--resume checkpoints/full-792k-composed-wide-ladder/c<i-1>/final]
-            i from 1 to 6, then docs/runs/792k-slow-2880k/train.toml resumed from c6/final.
+            i from 1 to 6, then docs/runs/792k-slow-2880k/train.toml resumed from c6/final (90,000
+            steps, the first pass); then the same six cycles into d1..d6 resumed from slow/final and
+            the slow tail again into slow2 (90,000 more), for 180,000 steps in all.
 eval:       chess-distill eval --data data/holdout-d10-2k \
-              --checkpoint checkpoints/full-792k-composed-wide-ladder/slow/final --device cpu
-device:     burn's Vulkan backend on the integrated GPU, ALONE: each cycle was started only after the
-            previous process had exited, and nothing else was training on the machine.
-clock:      per cycle, process start to exit with nothing else training (docs/runs/clock-alone
-            measured the configuration at 0.34 s/step; the cycles run at 0.33-0.46 s/step):
-            c1 6,000 steps 2,259 s (02:29:58 launch -> 03:07:37 save), c2 1,995 s, c3 4,546 s,
-            c4 8,182 s, c5 7,889 s, c6 7,571 s, slow 12,000 steps 4,554 s. The save timestamps of
-            c2..c6 are further apart than their walls because the run was paused between chunks;
-            the sum of the walls is 36,996 s for 90,000 steps = 0.41 s/step.
-
-samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
-parameters: 2,194,261 (the wide shape on the composed 40-plane encoding)
-baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969; the gate is 0.0389.
-eval.txt:   positions 2000 loss 1.8453 entropy 0.8809 kl 0.9644 overlap 0.2946 top1 0.5275 value 0.0911
-verdict:    against the composed baseline: kl -0.0016 = 0.04x the spread, top-1 +0.0120, overlap
-            -0.0023. Inside the spread. It repeats the contended wide chain's finding (0.9662 at
-            190,000 steps) with a clean, alone clock and the same schedule: the wide model buys
-            top-1 and no KL. This is the arm that satisfies the goal's one-job-at-a-time constraint.
+              --checkpoint checkpoints/full-792k-composed-wide-ladder/slow2/final --device cpu
+device:     burn's Vulkan backend on the integrated GPU, ALONE: every cycle and tail was started
+            only after the previous process had exited and nothing else was training on the
+            machine. This is the clean, like-for-like wide arm the goal's one-job constraint asks
+            for, at 180,000 steps.
+clock:      first pass, start-to-exit walls: c1 2,259 s, c2 1,995, c3 4,546, c4 8,182, c5 7,889,
+            c6 7,571, slow 4,554 = 36,996 s. Second pass: d1 1,998, d2 1,998, d3 4,544, d4 8,215,
+            d5 7,918, d6 7,602, slow2 4,939 = 37,214 s. Total 74,210 s for 180,000 steps =
+            0.41 s/step. The 90,000-step first pass alone was 36,996 s; pause gaps between chunks
+            are not counted.
+samples:    5,760,000 (180,000 steps at batch 32) on 792,000 positions = 7.27 epochs
+parameters: 2,194,261 (wide shape d_model 192, 5 layers, 12 heads, d_ff 768 on composed 40 planes)
+baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969; best seed3 0.9506;
+            gate 0.0389.
+eval.txt:   positions 2000 loss 1.8250 entropy 0.8809 kl 0.9441 overlap 0.3061 top1 0.5230 value 0.0775
+verdict:    against the composed baseline (0.9660): kl -0.0219 = 0.56x the spread, top-1 +0.0075,
+            overlap +0.0092. Against the best seed (0.9506): kl -0.0065. All inside the spread, so
+            the gate records it inside the spread - but it is the lowest holdout KL measured here
+            (0.9441) and the best overlap (0.3061), run clean and alone at 5.76M samples. The
+            capacity arm at 2x the composed line's samples does buy a little KL when it is given the
+            same schedule and no contention: +0.0002 at 190,000 steps contended, -0.0219 clean at
+            180,000.
