@@ -18,3 +18,6 @@ baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969; the b
 note:       the clean measurement of the same configuration as `full-792k-composed-wide`, whose
             chain overlapped other trainers and whose clock is therefore contended. This run exists
             to satisfy the goal's one-GPU-job constraint and to give the arm an alone clock.
+clock:      per-chunk walls, each measured from process start to exit with no other trainer alive:
+            3791, 4291, 4249, 3746, 3616, 4035, 4045, 3974, 4323, 4294, 3953, 4239, 3912, 4006, 3844,
+            4303, 3995, 4230 s. Total 72846 s for 180,000 steps = 0.40 s/step (mean 4047 s per 10,000-step chunk).

@@ -9,9 +9,13 @@ eval:       chess-distill eval --data data/holdout-d10-2k \
               --checkpoint checkpoints/full-792k-composed-wide-ladder/slow/final --device cpu
 device:     burn's Vulkan backend on the integrated GPU, ALONE: each cycle was started only after the
             previous process had exited, and nothing else was training on the machine.
-clock:      per cycle, from the wall clock: c1 6,000 steps 3,791 s (in the clean chunk record),
-            c2 1,995 s, c3 4,546 s, c4 8,182 s, c5 7,889 s, c6 7,571 s, slow 12,000 steps 4,554 s.
-            With c1 in the first chunk's run this is 90,000 steps in 38,528 s = 0.43 s/step.
+clock:      per cycle, process start to exit with nothing else training (docs/runs/clock-alone
+            measured the configuration at 0.34 s/step; the cycles run at 0.33-0.46 s/step):
+            c1 6,000 steps 2,259 s (02:29:58 launch -> 03:07:37 save), c2 1,995 s, c3 4,546 s,
+            c4 8,182 s, c5 7,889 s, c6 7,571 s, slow 12,000 steps 4,554 s. The save timestamps of
+            c2..c6 are further apart than their walls because the run was paused between chunks;
+            the sum of the walls is 36,996 s for 90,000 steps = 0.41 s/step.
+
 samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
 parameters: 2,194,261 (the wide shape on the composed 40-plane encoding)
 baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969; the gate is 0.0389.

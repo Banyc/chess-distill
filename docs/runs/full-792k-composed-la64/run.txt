@@ -5,18 +5,16 @@ command:    chess-distill train-gpu --data data/corpus-792k \
             one 24,000-step cycle at lr 3e-4 cosine to 3e-5, warmup 500, a save every 4,000.
 eval:       chess-distill eval --data data/holdout-d10-2k \
               --checkpoint checkpoints/full-792k-composed-la64/final --device cpu
-device:     burn's Vulkan backend on the integrated GPU. NOT alone for this run: the capacity
-            chain of `full-792k-composed-wide` was still training through most of it (that chain
-            overlapped from 12-17 10:01 to 12-18 04:40), so its 1.25 s/step is contended. The
-            configuration's alone cost was measured separately: 507 s for 500 steps = 1.01 s/step
-            (docs/runs/clock-alone/la64.toml, no other trainer running), so the 90,000-step recipe
-            is about 25 h alone.
+device:     burn's Vulkan backend on the integrated GPU, alone: this arm ran on 12-15, from 13:28 to
+            21:46, before the seeds (12-16 and 12-17) and before the capacity chain (12-16 13:28 to
+            12-18 04:40); its save timestamps show no other trainer in that window.
 budget:     24,000 steps = 768,000 samples = 0.97 epochs over 792,000 positions. The full recipe is
-            90,000 steps. This run measured 1.25 s/step on the 792k corpus (29,926 s for 24,000),
-            so the full recipe would be about 31 h. It was not run because the goal's remaining GPU
-            time went to the two seeds (about 6.4 h each) and to the capacity chain (about 39 h);
-            24,000 steps is what was left for this lever, not a claim that a longer run would not
-            have been better.
+            90,000 steps. This run measured 1.25 s/step over its 24,000 steps (29,926 s), and a fresh
+            500-step run alone gave 1.01 s/step (docs/runs/clock-alone/la64.toml), so the full recipe
+            would be about 25-31 h. 24,000 steps was a quarter-recipe chosen when this arm ran first;
+            the goal then spent its remaining GPU time on the two seeds (about 6.4 h each) and on the
+            capacity runs, so the full lookahead recipe was never run. This is a quarter of the
+            recipe, not the largest budget the goal could have afforded.
             Everything else is identical to `full-792k-composed`: same corpus, same encoding, same
             optimizer, only the search in the loop and the shorter schedule.
 baseline:   `full-792k-composed`, kl 0.9660, top-1 0.5155, overlap 0.2969 at 2,880,000 samples;
