@@ -95,14 +95,16 @@ ply) scored 1.1434 at 48,000 samples against the composed arm's 1.3798: −0.236
 = 12.1× the spread, top-1 +0.0400, overlap +0.0459. The largest single move
 measured here after the 34-plane encoding.
 
-At the top budget it does not repeat that. `full-792k-composed-la64`, 24,000
-steps (768,000 samples, 0.97 epochs) at 5× the per-step cost, landed 0.9554
-against the composed line's 0.9660: −0.0106 = 0.27× the spread, top-1 +0.0170,
-overlap −0.0049, value error 0.1652 against 0.0823. Inside the spread on KL,
-overlap falling, and the value head traded away. Per step it is far ahead (1.0595
-at 8,000 steps against the composed ladder's 1.2682 at 12,000), so the search
-buys convergence speed, not a lower ceiling — and it costs 18× per step at 48k
-and 5× at 792k.
+At the top budget it repeats and grows. The quarter-recipe arm `full-792k-composed-la64`,
+24,000 steps (768,000 samples, 0.97 epochs) at 5× the per-step cost, landed 0.9554
+against the composed line's 0.9660: −0.0106 = 0.27× the spread, overlap −0.0049,
+value head traded away. Carried to the full 90,000 steps = 2,880,000 samples,
+`full-792k-composed-la64-full` landed **0.8804**, top-1 0.5540, overlap 0.3193:
+−0.0856 = 2.2× the spread with both agreement columns rising — a gate result and
+the best line here. It costs about 1.6 s/step over the run (1.01 s/step fresh
+alone) against 0.34 s/step for the wide shape without search, so roughly 5×, and
+its value head is weaker (0.1062 against 0.0823). Search in the loop is the one
+lever that beats the encoding at the top budget.
 
 ## Capacity with more samples
 
@@ -129,7 +131,8 @@ restarting from the last save each time - to reach 190,000 steps, past the 180,0
 
 `full-792k-composed` 0.9660, `-seed2` 0.9531, `-seed3` 0.9506: a range of 0.0154,
 narrower than the 0.0389 the gate uses; the wide arm run alone at 5.76M samples then
-came in at 0.9441 (see below), and it is the best line;
+came in at 0.9441, and the lookahead arm at the full recipe then took the best
+line at 0.8804 (both below);
 all three are inside each other's spread, and the composed arm's result over the
 34-plane line (−0.0592, 1.52×) is larger than the seed range.
 

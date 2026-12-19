@@ -1,0 +1,30 @@
+command:    part one: 24,000 steps from scratch (docs/runs/full-792k-composed-la64),
+            chess-distill train-gpu --data data/corpus-792k \
+              --model-config configs/model/composed-la64.toml \
+              --train-config docs/runs/full-792k-composed-la64/train.toml --out ... --model plain
+            part two: 66,000 more steps resumed from part one's final,
+            chess-distill train-gpu --data data/corpus-792k \
+              --model-config configs/model/composed-la64.toml \
+              --train-config docs/runs/full-792k-composed-la64/cont.toml \
+              --out checkpoints/full-792k-composed-la64-cont --model plain \
+              --resume checkpoints/full-792k-composed-la64/final
+eval:       chess-distill eval --data data/holdout-d10-2k \
+              --checkpoint checkpoints/full-792k-composed-la64-cont/final --device cpu
+            together 90,000 steps = 2,880,000 samples = 3.64 epochs: the full recipe, search on.
+device:     burn's Vulkan backend on the integrated GPU, alone: part one ran 12-15 13:28 to 21:46
+            and part two 12-19 00:19 to 09:08; no other trainer was alive in either window.
+clock:      part one 29,926 s for 24,000 steps (1.25 s/step), part two 117,981 s for 66,000
+            steps (1.79 s/step, slower as the process's memory grew) = 147,907 s = 41 h 05 m for
+            the 90,000 steps, 1.64 s/step. The configuration's fresh alone cost is 1.01 s/step
+            (docs/runs/clock-alone/la64.toml); the full recipe would be about 25 h at that rate.
+samples:    2,880,000 (90,000 steps at batch 32) on 792,000 positions = 3.64 epochs
+parameters: 814,597 (the composed 40-plane encoding with lookahead 64, one ply; the search adds none)
+baseline:   full-792k-composed, kl 0.9660, top-1 0.5155, overlap 0.2969; the gate is 0.0389.
+eval.txt:   positions 2000 loss 1.7613 entropy 0.8809 kl 0.8804 overlap 0.3193 top1 0.5540 value 0.1062
+verdict:    against the composed baseline: kl -0.0856 = 2.20x the spread, top-1 +0.0385, overlap
+            +0.0224. All three columns rise by more than the spread, so this is a gate result, and
+            the best line measured here: 0.8804 KL, 0.5540 top-1, 0.3193 overlap. It is also the
+            answer to the question the 24,000-step quarter-recipe could not give: at the full recipe
+            search in the loop does not merely converge faster - it takes 0.0856 nats off the
+            composed line and 0.0637 off the best seed, at 1.6 s/step (about 7x the composed line's
+            cost) and with the value head weaker (0.1062 against 0.0823).

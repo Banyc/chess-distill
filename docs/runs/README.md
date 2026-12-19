@@ -4,15 +4,17 @@ Which levers buy held-out KL? One holdout, one change per run: steps, data
 volume, capacity, the position encoding, the one-ply facts, schedule shape,
 lookahead and attention.
 
-the best line is `full-792k-composed-wide-ladder`: **KL 0.9441**, top-1 0.5230,
-overlap 0.3061 on the holdout; its loss is 1.8250 against that holdout's floor
-`H(p) = 0.8809`, so the 0.9441 nats of KL are what is open. It is the wide shape
-(d_model 192, 5 layers, 12 heads) on the 40-plane composed encoding, 180,000
-steps = 5,760,000 samples (7.27 epochs) through the ladder and its slow tail run
-twice, with no search, and it was run alone, one process at a time. Against the
-composed baseline it is -0.0219 = 0.56x the spread (inside it) and it is the
-lowest holdout KL measured here; the composed seeds are 0.9660, 0.9531 and
-0.9506 (range 0.0154), and
+the best line is `full-792k-composed-la64-full`: **KL 0.8804**, top-1 0.5540,
+overlap 0.3193 on the holdout; its loss is 1.7613 against that holdout's floor
+`H(p) = 0.8809`, so the 0.8804 nats of KL are what is open. It is the 40-plane
+composed encoding with lookahead over every legal move (lookahead = 64, one ply)
+inside the forward pass, 90,000 steps = 2,880,000 samples = 3.64 epochs through
+the ladder and its slow tail, run alone. Against the composed baseline it is
+-0.0856 = 2.2x the spread, top-1 +0.0385 and overlap +0.0224: a gate result, the
+first arm since the 34-plane encoding to clear the spread at the top budget and
+the best line measured here. Behind it is the wide shape at 180,000 steps
+(`full-792k-composed-wide-ladder`, 0.9441) and the composed seeds 0.9660, 0.9531,
+0.9506 (range 0.0154); and
 the composed encoding is the one arm at the top of the budget the gate calls a
 result: −0.0592 against the 34-plane line it
 builds on, `792k-slow-2880k-p34` (KL 1.0252), which is 1.52× the spread with
@@ -634,7 +636,7 @@ the match is the separate reading that says whether they moved play.
 
 ## The levers, ranked
 
-The best line is 0.9441, with `loss 1.8250` against the floor `H(p) = 0.8809`.
+The best line is 0.8804, with `loss 1.7613` against the floor `H(p) = 0.8809`.
 The levers below are in the order they paid, each read against the spread at its
 own budget:
 

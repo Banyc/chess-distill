@@ -100,6 +100,7 @@ so the table holds the numbers every verdict is computed from.
 | `full-792k-composed-wide` | 0.9662 | 0.5245 | 0.3003 | `full-792k-composed` | +0.0002 | 0.005× | +0.0090 | +0.0034 | **gate: inside the spread** - at 6.08M samples capacity buys top-1, not KL
 | `full-792k-composed-wide-ladder` | 0.9441 | 0.5230 | 0.3061 | `full-792k-composed` | −0.0219 | 0.56× | +0.0075 | +0.0092 | **gate: inside the spread** — the wide arm run alone at 5.76M samples, the lowest KL measured |
 | `full-792k-composed-wide-clean` | 1.1070 | 0.4735 | 0.2944 | `full-792k-composed` | +0.1410 | 3.6× | −0.0420 | −0.0025 | **gate: not a result** — the alone chain with a sawtooth schedule; the schedule, not the constraint, is what costs |
+| `full-792k-composed-la64-full` | 0.8804 | 0.5540 | 0.3193 | `full-792k-composed` | −0.0856 | 2.2× | +0.0385 | +0.0224 | **gate: result** — search in the loop at the full recipe is the best line by 2.2 spreads |
 The `72k-single-48k-la8` row is the shape the rule exists for: its top-1 and
 overlap both *rise*, 0.0375 and 0.0164, and it is still not a result, because KL
 rose by 1.8 spreads. One column cannot carry a verdict here; three are required,
