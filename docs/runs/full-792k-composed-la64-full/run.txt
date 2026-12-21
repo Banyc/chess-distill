@@ -28,3 +28,6 @@ verdict:    against the composed baseline: kl -0.0856 = 2.20x the spread, top-1 
             search in the loop does not merely converge faster - it takes 0.0856 nats off the
             composed line and 0.0637 off the best seed, at 1.6 s/step (about 7x the composed line's
             cost) and with the value head weaker (0.1062 against 0.0823).
+metrics:    metrics.csv here covers part two only (66,000 rows, steps 1-66,000 of the
+            continuation); part one's 24,000 rows are in
+            docs/runs/full-792k-composed-la64/metrics.csv.

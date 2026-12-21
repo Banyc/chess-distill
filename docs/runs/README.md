@@ -8,8 +8,11 @@ the best line is `full-792k-composed-la64-full`: **KL 0.8804**, top-1 0.5540,
 overlap 0.3193 on the holdout; its loss is 1.7613 against that holdout's floor
 `H(p) = 0.8809`, so the 0.8804 nats of KL are what is open. It is the 40-plane
 composed encoding with lookahead over every legal move (lookahead = 64, one ply)
-inside the forward pass, 90,000 steps = 2,880,000 samples = 3.64 epochs through
-the ladder and its slow tail, run alone. Against the composed baseline it is
+inside the forward pass, 90,000 steps = 2,880,000 samples = 3.64 epochs, run alone.
+Its schedule is not the composed line's ladder: it is a 24,000-step cosine from
+scratch followed by a 66,000-step cosine resumed from that final, so it changes the
+schedule shape as well as adding the search; a ladder-schedule copy is
+`full-792k-composed-la64-ladder` (see below). Against the composed baseline it is
 -0.0856 = 2.2x the spread, top-1 +0.0385 and overlap +0.0224: a gate result, the
 first arm since the 34-plane encoding to clear the spread at the top budget and
 the best line measured here. Behind it is the wide shape at 180,000 steps

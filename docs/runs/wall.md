@@ -138,25 +138,20 @@ all three are inside each other's spread, and the composed arm's result over the
 
 ## The wide arm run alone
 
-`full-792k-composed-wide-ladder`: the same wide configuration and the same ladder
-schedule, run with one process at a time (each cycle started only after the
-previous exited), scored 0.9644, top-1 0.5275, overlap 0.2946 at 2,880,000
-samples, in 38,528 s = 0.43 s/step. Against the composed baseline that is −0.0016
-= 0.04× the spread — inside it — and it repeats the contended chain's finding
-(0.9662 at 190,000 steps): capacity buys top-1 and no KL. `docs/runs/clock-alone/`
-and `full-792k-composed-wide-clean/` hold the two alone measurements: the
-uncontended cost of the configuration (0.34 s/step for the wide shape, 1.01 s/step
-with the lookahead) and an 18-chunk alone chain to 180,000 steps (1.1070, whose
-schedule is a sawtooth and therefore not comparable).
-
-## The wide arm run alone, at the full 180,000 steps
-
 `full-792k-composed-wide-ladder` is the same wide configuration and the same
-ladder schedule run twice, one process at a time (74,210 s for 180,000 steps =
-0.41 s/step, every cycle's wall in its run.txt): 0.9441, top-1 0.5230, overlap
-0.3061 at 5,760,000 samples. It is −0.0219 = 0.56× the spread below the composed
-baseline (inside the spread), −0.0065 below the best seed, and it is the lowest
-holdout KL measured here. So capacity at 2× the samples does buy a little KL when
-it is given the same schedule and no contention — the contended chain at 190,000
-steps showed +0.0002, and the clean repeat at 180,000 shows −0.0219 — and the
-whole is still inside one spread.
+ladder schedule as the contended chain, run twice, one process at a time
+(74,210 s for 180,000 steps = 0.41 s/step; every cycle's wall in its run.txt).
+The first pass (90,000 steps = 2,880,000 samples) scored 0.9644, top-1 0.5275,
+overlap 0.2946; the second pass, resumed from it (180,000 steps = 5,760,000
+samples = 7.27 epochs), scored 0.9441, top-1 0.5230, overlap 0.3061. Against the
+composed baseline the 180,000-step arm is −0.0219 = 0.56× the spread (inside the
+spread) and it is the best capacity arm measured; the best seed at 40 planes is
+0.9506. So capacity at 2× the samples buys a little KL when it is given the same
+schedule and no contention — the contended chain at 190,000 steps showed +0.0002,
+the clean repeat at 180,000 shows −0.0219 — and the whole is inside one spread.
+
+`docs/runs/clock-alone/` and `full-792k-composed-wide-clean/` hold the two alone
+measurements that go with it: the uncontended per-step cost of the configuration
+(0.34 s/step for the wide shape, 1.01 s/step with the lookahead) and an 18-chunk
+alone chain to 180,000 steps whose schedule is a sawtooth (1.1070, not
+comparable).
